@@ -1,0 +1,5 @@
+// Beste Zahl im Bereich ±W um die Mitte (hier: Mitte des Modells), nach Restzeit und Stärke
+const {Engine,Data,load,pbp}=require('./lib2.js');Engine.setW(require('../weights.js').Weights);const [lg,lo,k,n]=process.argv.slice(2);const all=load(lg),B=Object.fromEntries(all.map(m=>[m.id,m])),L=Engine.LG[lg],num=v=>{const x=parseFloat(String(v??'').replace(/^[ou]/,''));return isFinite(x)?x:null},O=[];let i=0;
+for(const g of pbp(lg,lo)){if(i++%n!=k)continue;const m=B[g.id];if(!m||!m.q||g.pl.length<150)continue;const o=g.o,od=o?{total:o.ou,ov:o.ov,un:o.un,line:o.sp,open:num(o.op)}:null,M=all.filter(x=>x.t>m.t-421*864e5&&x.t<m.t),p=Engine.predict(M,m.h,m.a,m.t,lg,{neutral:m.n,odds:od}),F=m.hg+m.ag;
+for(const left of[24,12,8,6,5,4,3,2.5,2,1.5,1]){const c=Data.flow(g.pl,L,left);if(!c)continue;const r=Engine.live(p,{left,h:c.h,a:c.a,c,inq:left%L.len}),mid=Math.floor(r.m)+.5;for(const W of[3,5,7,10]){let b=null;for(let d=-W;d<=W;d++){const x=mid+d;if(x<r.T)continue;const q=Engine.over(r,x),y=Math.max(q,1-q);if(!b||y>b[0])b=[y,(F>x)===(q>=.5)]}if(b)O.push([W,left,+b[0].toFixed(3),+b[1]])}}}
+console.log(JSON.stringify(O));
