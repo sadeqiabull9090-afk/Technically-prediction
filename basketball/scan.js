@@ -63,8 +63,12 @@
   // Welche Spiele stehen im Bild? Beide Teams müssen vorkommen
   function games(text, events) {
     const t = ' ' + norm(text) + ' ', has = x => { const n = norm(x.name), s = norm(x.short), l = n.split(' ').pop(); return t.includes(' ' + n + ' ') || t.includes(' ' + s + ' ') || (l.length > 3 && t.includes(' ' + l + ' ')); };
-    return events.filter(e => has(e.home) && has(e.away));
+    // Europäische Namen weichen oft ab (BC/BK, Sponsoren): dort reicht je Team ein eindeutiges Wort
+    const any = x => norm(x.name).split(' ').some(w => w.length > 4 && !/^(basket|basketball|basketbol|women|sport|sports|lions|bulls|tigers|eagles|wolves|bears|united|academy|kaunas|beograd|istanbul)$/.test(w) && t.includes(' ' + w + ' '));
+    return events.filter(e => e.w ? (has(e.home) || any(e.home)) && (has(e.away) || any(e.away)) : has(e.home) && has(e.away));
   }
+  // true, wenn das Auswärtsteam im Bild zuerst steht
+  function first(text, e) { const t = ' ' + norm(text) + ' ', at = x => { const p = norm(x.name).split(' ').filter(w => w.length > 3).map(w => t.indexOf(' ' + w + ' ')).filter(i => i >= 0); return p.length ? Math.min(...p) : -1; }, h = at(e.home), a = at(e.away); return h >= 0 && a >= 0 && a < h; }
   // Text -> [{kind: 'game' | 'period' | 'other', per, x, ov, un}]
   function parse(text, teams = []) {
     const out = [], T = teams.map(t => [norm(t.name), norm(t.short)]); let kind = 'game', per = 0, wait = null;
@@ -94,5 +98,5 @@
     }
     return out;
   }
-  root.Scan = { warm, read, parse, games, stand };
+  root.Scan = { first, warm, read, parse, games, stand };
 })(typeof window === 'undefined' ? module.exports : window);

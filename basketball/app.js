@@ -15,7 +15,7 @@
   const crest = (t, xl) => `<span class="lo${xl ? ' xl' : ''}${lum(t) < 60 ? ' dk' : ''}" style="background:${hex(t)};color:${lum(t) > 150 ? '#111' : '#fff'}">${esc(t.abbr)}${t.logo ? `<img src="${esc(t.logo)}" alt="" ${xl ? '' : 'loading="lazy"'}>` : ''}</span>`;
   document.addEventListener('load', ev => { if (ev.target.parentNode?.classList?.contains('lo')) ev.target.parentNode.classList.add('has'); }, true);
   document.addEventListener('error', ev => { if (ev.target.parentNode?.classList?.contains('lo')) ev.target.remove(); }, true);
-  const live = e => e.state === 'in', off = e => e.state === 'post' && !e.done, isDemo = id => id === '1', find = id => isDemo(id) ? demo?.e : events.find(x => x.id === id), LG = e => Engine.LG[e.lg], lname = e => e.shot ? 'Aus deinem Screenshot' : LEAGUES[e.lg];
+  const live = e => e.state === 'in', off = e => e.state === 'post' && !e.done, isDemo = id => id === '1', find = id => isDemo(id) ? demo?.e : events.find(x => x.id === id), LG = e => Engine.LG[e.lg], lname = e => e.shot ? 'Aus deinem Screenshot' : e.w ? World.name(e.lg) : LEAGUES[e.lg], man = e => e.shot || e.man, run = e => e.w && e.state === 'pre' && Date.now() >= e.t && Date.now() < e.t + 81e5;
 
   // ---- Uhr: Beim Basketball steht sie oft. Sie tickt nur kurz weiter, wenn die letzten Meldungen zeigen, dass sie läuft; jede neue Meldung setzt sie zurecht.
   function anchor(e) {
@@ -25,9 +25,9 @@
   const shown = e => { const a = anchors[e.id]; return a?.run && !e.demo ? Math.max(0, a.s - Math.min(10, (Date.now() - a.at) / 1000)) : e.sec; };
   const mm = s => s < 60 && s % 1 ? num(s, 1) : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   const part = (e, p = e.period) => { const n = LG(e).per; return p > n ? (p - n > 1 ? p - n + '. ' : '') + 'Verlängerung' : p + (n === 2 ? '. Halbzeit' : '. Viertel'); };
-  const brk = e => live(e) && !(e.shot && e.period < LG(e).per && e.name === '' && e.ask) && (/HALFTIME|END_PERIOD/.test(e.name) || e.sec === 0);
+  const brk = e => live(e) && !(man(e) && e.period < LG(e).per && e.name === '' && e.ask) && (/HALFTIME|END_PERIOD/.test(e.name) || e.sec === 0);
   function clock(e, big) {
-    if (!live(e)) return off(e) ? 'Fällt aus' : e.done ? 'Ende' : e.tbd ? 'offen' : time(e.t);
+    if (run(e)) return 'läuft'; if (e.w && e.state === 'pre' && Date.now() > e.t) return 'vorbei'; if (!live(e)) return off(e) ? 'Fällt aus' : e.done ? 'Ende' : e.tbd ? 'offen' : time(e.t);
     if (brk(e)) return /HALFTIME/.test(e.name) || (e.period === LG(e).per / 2) ? (big ? 'Halbzeitpause' : 'Pause') : big ? 'Ende ' + part(e) : 'Pause';
     const s = mm(big ? Math.ceil(shown(e)) : shown(e)).replace(/,\d$/, ''); return big ? part(e) + ' · noch ' + s : (e.period > LG(e).per ? 'VL' : e.period + (LG(e).per === 2 ? '. HZ' : '. V')) + ' ' + s;
   }
@@ -36,7 +36,7 @@
 
   // ---- Daten
   const board = (lg, d) => get(`${API}${lg}/scoreboard?limit=500&dates=${d}${col(lg) ? '&groups=50' : ''}`, true);
-  const near = (e, now) => e.shot ? false : live(e) || (e.state === 'pre' && e.t < now + 12e4 && e.t > now - 108e5);
+  const near = (e, now) => e.shot || e.w ? false : live(e) || (e.state === 'pre' && e.t < now + 12e4 && e.t > now - 108e5);
   async function load(all) {
     if (busy) return; busy = true;
     const now = Date.now(), full = all || !events.length || now - fullAt > 6e5, D = [-1, 0, 1].map(o => ymd(day(o))), jobs = [];
@@ -54,24 +54,25 @@
     load.failed = jobs.length > 0 && !ok || (load.failed && !jobs.length); busy = false; list(); if (open && !isDemo(open)) await detail();
   }
   const prog = e => { const L = LG(e); return e.period > L.per ? L.per * L.len + (e.period - L.per) * 5 - e.sec / 60 : e.period * L.len - e.sec / 60; };
+  const ORDER = ['nba', ...World.FIRST.map(x => 'w' + x), 'wnba', ...Object.keys(World.L).filter(x => !World.FIRST.includes(x)).map(x => 'w' + x), 'mens-college-basketball', 'nbl', 'nba-development', 'womens-college-basketball'];
   function list() {
-    const n = events.filter(e => live(e) && !e.shot).length; $('count').textContent = n + ' live'; $('count').classList.toggle('dot', n > 0);
+    const n = events.filter(e => live(e) && !e.shot || run(e)).length; $('count').textContent = n + ' live'; $('count').classList.toggle('dot', n > 0);
     const miss = Object.keys(bad).map(k => LEAGUES[k]); $('stale').hidden = !load.failed && !miss.length;
     $('stale').textContent = load.failed ? 'Keine Verbindung zu den Spieldaten. ' + (events.length ? 'Du siehst den letzten Stand.' : 'Prüfe dein Internet und tippe auf ↻.') : 'Nicht geladen: ' + miss.join(', ') + '. Tippe auf ↻.';
     for (const k of ['live', 'today', 'tom']) $('t-' + k).setAttribute('aria-pressed', tab === k);
     const q = $('search').value.trim().toLowerCase(), D = gday(Date.now(), tab === 'tom' ? 1 : 0);
-    const M = events.filter(e => (tab === 'live' ? live(e) : gday(e.t) === D || (tab === 'today' && live(e))) && (!q || (e.home.name + ' ' + e.away.name + ' ' + lname(e)).toLowerCase().includes(q)));
-    const row = e => `<button class="m" data-id="${esc(e.id)}"><time class="${live(e) ? 'lv' : ''}" data-clock="${esc(e.id)}">${esc(clock(e))}</time><span><span>${crest(e.home)}${esc(e.home.name)}</span><span>${crest(e.away)}${esc(e.away.name)}</span></span><b>${e.state === 'pre' || off(e) ? '' : e.home.score + '<br>' + e.away.score}</b><i>›</i></button>`;
-    const rank = e => live(e) ? 0 : e.state === 'pre' ? 1 : 2;
+    const M = events.filter(e => (tab === 'live' ? live(e) || run(e) : gday(e.t) === D || (tab === 'today' && live(e))) && (!q || (e.home.name + ' ' + e.away.name + ' ' + lname(e)).toLowerCase().includes(q)));
+    const row = e => `<button class="m" data-id="${esc(e.id)}"><time class="${live(e) || run(e) ? 'lv' : ''}" data-clock="${esc(e.id)}">${esc(clock(e))}</time><span><span>${crest(e.home)}${esc(e.home.name)}</span><span>${crest(e.away)}${esc(e.away.name)}</span></span><b>${e.state === 'pre' || off(e) ? '' : e.home.score + '<br>' + e.away.score}</b><i>›</i></button>`;
+    const rank = e => live(e) || run(e) ? 0 : e.state === 'pre' ? 1 : 2;
     const own = M.filter(e => e.shot).sort((a, b) => b.t - a.t), mineL = own.length ? `<div class="lg">Aus deinen Screenshots</div><div class="list">${own.map(row).join('')}</div>` : '';
-    const html = Object.keys(LEAGUES).map(k => [k, M.filter(e => e.lg === k)]).filter(x => x[1].length).map(([k, g]) => `<div class="lg">${esc(LEAGUES[k])}</div><div class="list">${g.sort((a, b) => rank(a) - rank(b) || a.t - b.t).map(row).join('')}</div>`).join('')
-      || `<p class="empty">${q ? 'Nichts gefunden.' : tab === 'live' ? 'Gerade läuft kein Spiel in den Ligen, die automatisch laden: NBA, WNBA, G League, US-College und Australien. US-Spiele laufen meist nachts.<br><br><b>Bei Tipico läuft ein anderes Spiel?</b> Mach dort einen Screenshot mit Spielstand und Über/Unter und tippe oben auf „Screenshot prüfen“. Das geht mit jeder Liga.' : 'Keine Spiele gefunden.'}</p>`;
+    const html = ORDER.map(k => [k, M.filter(e => e.lg === k && !e.shot)]).filter(x => x[1].length).sort((a, b) => b[1].some(e => live(e) || run(e)) - a[1].some(e => live(e) || run(e))).map(([k, g]) => `<div class="lg">${esc(LEAGUES[k] || World.name(k))}</div><div class="list">${g.sort((a, b) => rank(a) - rank(b) || a.t - b.t).map(row).join('')}</div>`).join('')
+      || `<p class="empty">${q ? 'Nichts gefunden.' : tab === 'live' ? 'Gerade läuft kein Spiel in den Ligen der App.<br><br><b>Bei Tipico läuft ein anderes Spiel?</b> Mach dort einen Screenshot mit Spielstand und Über/Unter und tippe oben auf „Screenshot prüfen“. Das geht mit jeder Liga.' : 'Keine Spiele gefunden.'}</p>`;
     const out = mineL + html + '<div class="lg">Testspiel im Zeitraffer</div><div class="list"><button class="m" data-id="1"><time>Test</time><span><span>Atlanta – Chicago vom 29.12.</span></span><b></b><i>›</i></button></div>', key = out.replace(/data-clock[^<]*</g, '');
     if (list.h !== key) { list.h = key; $('games').innerHTML = out; }
   }
   // Ergebnisse einer Liga: Grundbestand liegt bei der App, neuere Spiele werden nachgeladen und auf dem Gerät gemerkt
   const loading = {};
-  function league(lg) { if (/^fiba/.test(lg)) return Promise.resolve(hist[lg] ||= { matches: [], names: {}, got: Infinity }); return hist[lg] && Date.now() - hist[lg].got < 108e5 ? hist[lg] : loading[lg] ||= build(lg).finally(() => delete loading[lg]); }
+  function league(lg) { if (/^w\d/.test(lg)) return hist[lg] ? Promise.resolve(hist[lg]) : loading[lg] ||= wleague(lg).finally(() => delete loading[lg]); if (/^fiba/.test(lg)) return Promise.resolve(hist[lg] ||= { matches: [], names: {}, got: Infinity }); return hist[lg] && Date.now() - hist[lg].got < 108e5 ? hist[lg] : loading[lg] ||= build(lg).finally(() => delete loading[lg]); }
   async function build(lg) {
     const key = new URL('data/' + lg, location.href).href; let box = null, h = hist[lg]; try { box = await caches.open('korb-radar-data-2'); if (!h) { const r = await box.match(key); if (r) h = await r.json(); } } catch { }
     if (!h?.rows) h = await get('hist/' + lg + '.json');
@@ -91,6 +92,31 @@
     if (isDemo(id)) try { await startDemo(); } catch { $('body').innerHTML = '<section class="msg">Das Testspiel ließ sich nicht laden.</section>'; return; }
     if (open === id) await detail(true);
   }
+  // ---- Ligen aus aller Welt: Spielplan und Ergebnisse von TheSportsDB. Grundbestand liegt bei der App, Neues wird in Ruhe nachgeladen (höchstens 23 Abfragen je Minute)
+  let plan = null; const PKEY = () => new URL('data/plan', location.href).href;
+  async function wload() {
+    try { plan = await get('hist/plan.json'); } catch { return; }
+    try { const r = await (await caches.open('korb-radar-data-2')).match(PKEY()), old = r && await r.json(); for (const id in old || {}) if (plan[id] && old[id].at > plan[id].at) plan[id] = old[id]; } catch { }
+    wput(); list(); setTimeout(wfresh, 4000);
+  }
+  function wput() {
+    const now = Date.now(), have = Object.fromEntries(events.map(e => [e.id, e]));
+    for (const id in plan || {}) { const d = plan[id]; for (const k of Object.keys(d.plan).concat(Object.keys(d.rows))) { const t = (d.rows[k] || d.plan[k])[0]; if (t < now - 864e5 || t > now + 1728e5) continue; const o = have[k]; if (o && (o.done || o.man && !d.rows[k])) continue; const e = World.event(d, 'w' + id, k); if (!e) continue; if (o) events[events.indexOf(o)] = e; else events.push(e); } }
+  }
+  async function wfresh() {
+    if (!plan || wfresh.on) return; wfresh.on = true; const now = Date.now(), gap = id => Math.min(...Object.values(plan[id].plan).map(x => Math.abs(x[0] - now)), 9e9);
+    try {
+      for (const id of Object.keys(plan).filter(id => now - plan[id].at > 288e5).sort((a, b) => gap(a) - gap(b))) {
+        const d = plan[id], P = Object.values(d.plan), R = [...new Set(P.filter(x => x[0] < now + 6048e5 && x[3]).sort((a, b) => a[0] - b[0]).map(x => x[3]))].slice(0, 3), top = Math.max(0, ...P.map(x => x[3])); d.top = Math.max(d.top || 0, top); if (R.length < 2 && d.top) R.push(d.top + 1); let ok = true;
+        for (const r of R) { while (document.hidden) await wait(3000); try { const j = await get(`${World.API}eventsround.php?id=${id}&r=${r}&s=${d.s}`); World.merge(d, j.events || [], 'w' + id); } catch { ok = false; await wait(15000); } await wait(2600); }
+        if (ok) d.at = Date.now(); if (hist['w' + id]) delete hist['w' + id]; wput(); list(); try { await (await caches.open('korb-radar-data-2')).put(PKEY(), new Response(JSON.stringify(plan))); } catch { }
+      }
+    } finally { wfresh.on = false; }
+  }
+  async function wleague(lg) {
+    const h = await get('hist/' + lg + '.json'), d = plan?.[lg.slice(1)], by = Object.fromEntries(h.rows.map(r => [r[11], r])); if (d) Object.assign(by, d.rows);
+    return hist[lg] = { names: { ...h.names, ...(d?.names || {}) }, got: Date.now(), matches: Object.values(by).map(Data.match).sort((a, b) => a.t - b.t) };
+  }
   // Detaildaten: Ticker, Vor-Spiel- und Live-Linie; Stand und Uhr sind hier oft frischer als in der Liste
   function merge(e, s) {
     const c = s?.header?.competitions?.[0]; if (!c) return; const o = Data.odds(s.pickcenter); if (o) e.odds = o;
@@ -101,7 +127,7 @@
   async function detail(first, force) {
     const run = opened, id = open, e0 = find(id); if (!e0) { if (events.length) location.hash = ''; return; }
     if (first) head(e0);
-    if (!e0.demo && !e0.shot && (force || Date.now() - (sumAt[id] || 0) > (live(e0) ? 4500 : e0.done ? 9e5 : 6e4))) {
+    if (!e0.demo && !e0.shot && !e0.w && (force || Date.now() - (sumAt[id] || 0) > (live(e0) ? 4500 : e0.done ? 9e5 : 6e4))) {
       sumAt[id] = Date.now(); try { const s = await get(`${API}${e0.lg}/summary?event=${encodeURIComponent(id)}`, true); sums[id] = s; const e = find(id); if (e) merge(e, s); detail.bad = false; gotAt = Date.now(); } catch { sumAt[id] = 0; detail.bad = true; }
     }
     let h; try { h = e0.demo ? demo.hist : await league(e0.lg); } catch { h = null; }
@@ -121,7 +147,7 @@
   function liveLine(e, T, pre) {
     const o = e.odds?.live, x = Engine.fairLine(o, 14), L = LG(e); if (!x || e.period > L.per) return null; const k = o.total + '|' + o.ov + '|' + o.un, s = seen[e.id], p = prog(e);
     if (!s || s.k !== k) seen[e.id] = { k, p, T, sure: !!s, old: s?.x, x: o.total }; const z = seen[e.id], age = p - z.p; if (age > 8) return null;
-    const now = x + T - z.T - pre.t / (L.per * L.len) * age; return now <= T ? null : { x: now, w: (e.shot ? .85 : z.sure ? .7 : .3) * (1 - age / 8), age: z.sure ? age : null };
+    const now = x + T - z.T - pre.t / (L.per * L.len) * age; return now <= T ? null : { x: now, w: (man(e) ? .85 : z.sure ? .7 : .3) * (1 - age / 8), age: z.sure ? age : null };
   }
   function compute(e, h) {
     const o = e.odds?.pre, ck = h.matches.length + JSON.stringify(o || 0); let c = cache[e.id]; if (!c || c.ck !== ck) c = cache[e.id] = { ck, pre: Engine.predict(h.matches, e.home.id, e.away.id, e.t, e.lg, { neutral: e.neutral, odds: o }) };
@@ -134,7 +160,7 @@
   }
   // Verlauf: alle 2 Spielminuten und bei jeder Analyse ein Eintrag
   function note(e, c, why) {
-    if (!c.now) return; const A = logs[e.id] ||= [], p = A[A.length - 1], g = prog(e); if (!why && p && g - p.g < 2) return; const z = Engine.lines(c.r, .9);
+    if (!c.now || e.unsure || e.nos) return; const A = logs[e.id] ||= [], p = A[A.length - 1], g = prog(e); if (!why && p && g - p.g < 2) return; const z = Engine.lines(c.r, .9);
     A.push({ g, at: clock(e, 1).replace(' · noch', ''), sc: e.home.score + ':' + e.away.score, m: Math.round(c.r.mean), u: z.up?.x, n: z.un?.x, l: e.odds?.live?.total }); if (A.length > 40) A.shift();
     const ids = Object.keys(logs); if (ids.length > 25) delete logs[ids.find(i => i !== e.id)]; if (!e.demo) store('kr-log', logs);
   }
@@ -142,10 +168,10 @@
   // ---- Anzeige
   const TABS = [['tip', 'Tipp'], ['per', 'Viertel'], ['sys', 'Systeme'], ['stat', 'Statistik']];
   function head(e) {
-    $('lname').textContent = lname(e); $('mstate').textContent = e.demo ? 'Test' : live(e) ? 'Live' : off(e) ? 'Fällt aus' : e.done ? 'Beendet' : 'Geplant'; $('mstate').classList.toggle('dot', live(e));
+    $('lname').textContent = lname(e); $('mstate').textContent = e.demo ? 'Test' : live(e) || run(e) ? 'Live' : off(e) ? 'Fällt aus' : e.done ? 'Beendet' : 'Geplant'; $('mstate').classList.toggle('dot', live(e));
     if (!$('head')) $('body').innerHTML = '<div id="head"></div><div id="act"></div><div id="rest"></div>';
     const on = e.state !== 'pre' && !off(e), team = t => `<div>${crest(t, 1)}<strong>${esc(t.short)}</strong></div>`;
-    const h = `<div class="sc">${team(e.home)}<div><big>${on ? e.home.score + ' : ' + e.away.score : e.tbd ? 'offen' : time(e.t)}</big>${live(e) ? `<div class="clock" data-clock="${esc(e.id)}" data-big="1">${esc(clock(e, 1))}</div>` : `<small>${esc(off(e) ? 'Fällt aus' : e.done ? 'Ende' : new Date(e.t).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' }))}</small>`}</div>${team(e.away)}</div>${on && !(e.shot && !e.home.per.length) ? table(e) : ''}${live(e) && !e.demo && !e.shot ? '<div class="age" id="age"></div>' : ''}`;
+    const h = `<div class="sc">${team(e.home)}<div><big>${on ? e.home.score + ' : ' + e.away.score : e.tbd ? 'offen' : time(e.t)}</big>${live(e) ? `<div class="clock" data-clock="${esc(e.id)}" data-big="1">${esc(clock(e, 1))}</div>` : `<small>${esc(off(e) ? 'Fällt aus' : e.done ? 'Ende' : new Date(e.t).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' }))}</small>`}</div>${team(e.away)}</div>${on && !((man(e) || e.w) && !e.home.per.length) ? table(e) : ''}${live(e) && !e.demo && !man(e) ? '<div class="age" id="age"></div>' : ''}`;
     const key = h.replace(/data-clock[^<]*</g, ''); if ($('head').dataset.k !== key) { $('head').dataset.k = key; $('head').innerHTML = h; }
   }
   // Punkte pro Abschnitt, laufender Abschnitt markiert
@@ -162,27 +188,27 @@
   function judge(e, c) {
     const S = scans[e.id]; if (!S) return []; const R = Engine.rounds(c.pre, c.r, state(e, c)), L = LG(e), out = [];
     for (const x of S.rows) {
-      let r = null, w = ''; if (x.kind === 'game') { r = c.r; if (Math.abs(x.x - r.mean) > Math.max(12, 5.5 * r.sd) && x.x > r.T || x.x < r.T * .6) continue; }
+      let r = null, w = ''; if (x.kind === 'game') { r = c.r; if (Math.abs(x.x - r.mean) > Math.max(12, 5.5 * r.sd) && x.x > r.T || x.x < r.mean * .68) continue; }
       else if (x.kind === 'period') { const n = x.per > 10 ? (L.per === 2 ? x.per - 10 : 0) : x.per, z = R.find(z => z.p === n); if (!z || Math.abs(x.x - z.r.m) > 45) continue; r = z.r; w = part(e, n) + ': '; } else continue;
       const p = Engine.over(r, x.x), done = r.T > x.x; for (const [k, q, y] of [['Über', x.ov, p], ['Unter', x.un, 1 - p]]) if (q || !x.ov && !x.un) out.push({ t: `${w}${k} ${ln(x.x)}`, k, q, p: y, done });
     }
     return out.sort((a, b) => b.p - a.p);
   }
   function shotBox(e, c) {
-    const btn = `<div class="up2"><label class="go">${e.shot ? 'Neuer Screenshot' : 'Screenshot prüfen'}<input type="file" accept="image/*" multiple data-shot="1" hidden></label>${navigator.clipboard?.read ? '<button class="go alt" data-paste="1">Einfügen</button>' : ''}</div>`;
+    const btn = `<div class="up2"><label class="go">${man(e) ? 'Neuer Screenshot' : 'Screenshot prüfen'}<input type="file" accept="image/*" multiple data-shot="1" hidden></label>${navigator.clipboard?.read ? '<button class="go alt" data-paste="1">Einfügen</button>' : ''}</div>`;
     if (scanMsg) return btn + `<section class="msg">${esc(scanMsg)}</section>`; const S = scans[e.id]; if (!S || !c) return btn;
     const A = judge(e, c), O = A.filter(x => !x.done), b = O[0]; if (!b) return btn + '<section class="msg">Im letzten Screenshot steht keine offene Über/Unter-Linie zu diesem Spiel mehr. Mach einen neuen.</section>';
     const V = O.filter(x => x.q && x.p >= .55 && x.p * x.q > 1.03).sort((x, y) => y.p * y.q - x.p * x.q)[0], age = Math.round((Date.now() - S.at) / 6e4);
     const word = b.p >= .95 ? 'Sehr sicher' : b.p >= .85 ? 'Sicher' : b.p >= .7 ? 'Wahrscheinlich' : 'Unsicher, besser lassen';
     return btn + `<section class="best ${b.p >= .85 ? 'good' : b.p < .7 ? 'weak' : ''}"><small>Sicherster Tipp aus deinem Screenshot</small><h2>${esc(b.t)}</h2><div class="pq"><strong>${pc(b.p)}</strong><span>${word}${b.q ? `<br>Quote ${num(b.q)}, fair wäre ${num(1 / b.p)}` : ''}</span></div>${b.q ? `<p>${b.p * b.q >= 1 ? 'Die Quote liegt über der fairen Quote der App.' : `Auf Dauer ${num((1 - b.p * b.q) * 10)} € Verlust pro 10 €, trotz der hohen Chance.`}</p>` : ''}</section>`
       + (V && V !== b ? `<section class="msg"><b>${esc(V.t)}</b> zahlt laut App am besten: ${pc(V.p)} bei Quote ${num(V.q)}. Weicht die App so vom Wettanbieter ab, liegt oft die App falsch.</section>` : '')
-      + `<section><h3>Alle Linien aus dem Bild</h3>${A.map(x => `<div class="ln"><span>${esc(x.t)}</span><small>${x.q ? num(x.q) : ''}</small><b class="${x.done ? 'mut' : x.p >= .85 ? 'ok' : ''}">${x.done ? (x.k === 'Über' ? 'erreicht' : 'verloren') : pc(x.p)}</b></div>`).join('')}<p class="note">${e.shot ? '' : 'Die Prozente laufen live weiter. '}Die Quoten sind von ${age < 1 ? 'gerade eben' : 'vor ' + age + ' Min.'}, sie ändern sich bei Tipico ständig.</p></section>`;
+      + `<section><h3>Alle Linien aus dem Bild</h3>${A.map(x => `<div class="ln"><span>${esc(x.t)}</span><small>${x.q ? num(x.q) : ''}</small><b class="${x.done ? 'mut' : x.p >= .85 ? 'ok' : ''}">${x.done ? (x.k === 'Über' ? 'erreicht' : 'verloren') : pc(x.p)}</b></div>`).join('')}<p class="note">${man(e) ? '' : 'Die Prozente laufen live weiter. '}Die Quoten sind von ${age < 1 ? 'gerade eben' : 'vor ' + age + ' Min.'}, sie ändern sich bei Tipico ständig.</p></section>`;
   }
   // Ein Spiel, das die Datenquelle nicht kennt: Teams, Stand, Viertel und Uhr kommen aus dem Bild
   function fromShot(st, text, old) {
     if (!st.per && !st.score) return null; if (!st.per) { st.per = 1; st.nop = 1; } const len12 = st.sec > 600 || /\b(CBA|PBA|China|Philippin)/i.test(text), T = (n, i) => ({ id: 's' + i, name: n, short: n, abbr: n.replace(/^(BC|BK|KK|CB)\s+/i, '').slice(0, 3).toUpperCase(), color: i ? '3b5bdb' : 'c2410c', logo: null });
     const e = old || { id: String(2e9 + Date.now() % 1e9), shot: true, state: 'in', name: '', done: false, lg: st.half ? 'mens-college-basketball' : /\bNBA\b/.test(text) ? 'nba' : /NCAA/.test(text) ? 'mens-college-basketball' : len12 ? 'fiba12' : 'fiba', home: T(st.names[0] || 'Heim', 0), away: T(st.names[1] || 'Auswärts', 1), odds: null };
-    e.t = Date.now(); e.period = st.per; e.ask = st.sec == null; e.sec = st.sec ?? LG(e).len * 30; e.home.score = st.score?.[0] || 0; e.away.score = st.score?.[1] || 0; e.unsure = !st.safe || !st.score || !!st.nop; e.nos = !st.score; e.home.per = st.q[0]; e.away.per = st.q[1]; if (!old) events.push(e); return e;
+    if (e.w) { e.man = true; e.state = 'in'; e.at = Date.now(); } else e.t = Date.now(); e.period = st.per; e.ask = st.sec == null; e.sec = st.sec ?? LG(e).len * 30; e.home.score = st.score?.[0] || 0; e.away.score = st.score?.[1] || 0; e.unsure = !st.safe || !st.score || !!st.nop; e.nos = !st.score; e.typed = false; e.home.per = st.q[0]; e.away.per = st.q[1]; if (!old) events.push(e); return e;
   }
   async function shot(files) {
     if (!files?.length || busyShot) return; busyShot = true; const from = open, say = t => { scanMsg = t; if (open) { const e = find(open), h = e?.demo ? demo.hist : hist[e?.lg]; if (e && h) render(e, h, false); } else { $('shotmsg').textContent = t; $('shotmsg').hidden = !t; } };
@@ -190,28 +216,29 @@
       say('Bild wird gelesen … Beim ersten Mal dauert es etwas länger.'); let text = '', st = null;
       try { for (const f of files.slice(0, 4)) { const r = await Scan.read(f); text += r.text + '\n'; st = !st ? r.stand : { ...st, per: st.per || r.stand.per, sec: st.sec ?? r.stand.sec, score: st.score || r.stand.score, q: st.q[0].length ? st.q : r.stand.q, names: st.names.length === 2 ? st.names : r.stand.names }; } } catch { say('Das Bild ließ sich nicht lesen. Prüfe dein Internet und versuche es noch einmal.'); return; }
       const pool = events.filter(e => !off(e) && !e.done).sort((a, b) => live(b) - live(a) || a.t - b.t), names = '\n' + st.names.join('\n'), G = Scan.games(text + names, pool), cur = open && find(open); if (open !== from) { scanMsg = ''; return; }
-      let e = cur && (cur.shot || G.includes(cur) || !G.length && !(st.names.length === 2 && st.score)) ? cur : G.length === 1 || G.length && !cur ? G[0] : null;
+      let e = cur && (cur.shot || cur.w && !G.length || G.includes(cur) || !G.length && !(st.names.length === 2 && st.score)) ? cur : G.length === 1 || G.length && !cur ? G[0] : null;
       if (!e && G.length) { say('Im Bild sind mehrere Spiele. Öffne eins davon und wähle den Screenshot dann noch einmal.'); return; }
-      if (!e || e.shot) { const n = fromShot(st, text, e); if (!e && !n) { say('Ich finde im Bild keinen Spielstand. Zeig im Screenshot die Teams, die Punkte und das Viertel. Du kannst auch zwei Bilder auf einmal auswählen: eins mit dem Spielstand, eins mit Über/Unter.'); return; } e ||= n; }
+      if (!e || e.shot || e.w) { if (e?.w && st.names.length === 2 && G.includes(e)) { /* Reihenfolge der Teams im Bild kann vertauscht sein */ const w = Scan.first(text + names, e); if (w && st.score) { st.score.reverse(); st.q.reverse(); } } const n = fromShot(st, text, e); if (!e && !n) { say('Ich finde im Bild keinen Spielstand. Zeig im Screenshot die Teams, die Punkte und das Viertel. Du kannst auch zwei Bilder auf einmal auswählen: eins mit dem Spielstand, eins mit Über/Unter.'); return; } e ||= n; }
       const use = Scan.parse(text, [e.home, e.away]).filter(r => r.kind !== 'other'), T = e.home.score + e.away.score;
-      if (e.shot) { // die ausgeglichenste Linie im Bild ist die Erwartung des Wettanbieters
-        const b = use.filter(r => r.kind === 'game' && r.ov > 1.2 && r.un > 1.2 && r.x > Math.max(T, 100) && 1 / r.ov + 1 / r.un < 1.3).sort((x, y) => Math.abs(x.ov - x.un) - Math.abs(y.ov - y.un))[0]; if (b) { e.odds = { pre: null, live: { total: b.x, ov: b.ov, un: b.un }, by: 'Aus deinem Screenshot' }; delete seen[e.id]; }
+      if (man(e)) { // die ausgeglichenste Linie im Bild ist die Erwartung des Wettanbieters
+        const b = use.filter(r => r.kind === 'game' && r.ov > 1.2 && r.un > 1.2 && r.x > Math.max(T, 110) && 1 / r.ov + 1 / r.un < 1.3).sort((x, y) => Math.abs(x.ov - x.un) - Math.abs(y.ov - y.un))[0]; if (b) { e.odds = { pre: null, live: { total: b.x, ov: b.ov, un: b.un }, by: 'Aus deinem Screenshot' }; delete seen[e.id]; }
       }
-      if (use.length) scans[e.id] = { rows: use, at: Date.now() }; else if (!e.shot) { say('Im Bild habe ich keine Über/Unter-Linie gefunden. Zeig im Screenshot die Liste „Über/Unter“ mit Punktzahl und Quote.'); return; }
+      if (use.length) scans[e.id] = { rows: use, at: Date.now() }; else if (!man(e)) { say('Im Bild habe ich keine Über/Unter-Linie gefunden. Zeig im Screenshot die Liste „Über/Unter“ mit Punktzahl und Quote.'); return; }
       scanMsg = ''; $('shotmsg').hidden = true; view = 'tip'; delete cache[e.id]; if (cur !== e) location.hash = 'm-' + e.id; else await detail(true, true);
     } finally { busyShot = false; }
   }
   // ---- Reiter
-  const askBox = e => !e.shot ? '' : `<section class="${e.unsure || e.ask ? 'best' : ''}"><h3>${e.unsure || e.ask ? 'Bitte kurz prüfen' : 'Stand aus dem Bild'}</h3>${e.unsure ? '<p>Der Spielstand war schwer zu lesen.</p>' : ''}<div class="fix"><label>${esc(e.home.short)}<input id="fh" type="number" inputmode="numeric" value="${e.nos ? '' : e.home.score}"></label><label>${esc(e.away.short)}<input id="fa" type="number" inputmode="numeric" value="${e.nos ? '' : e.away.score}"></label></div><div class="seg">${Array.from({ length: LG(e).per }, (_, i) => `<button data-per="${i + 1}" aria-pressed="${e.period === i + 1}">${i + 1}. ${LG(e).per === 2 ? 'HZ' : 'V'}</button>`).join('')}</div><p>Noch <b id="secv">${mm(e.sec)}</b> im ${part(e)}${e.ask ? ', die Uhr war nicht im Bild' : ''}</p><input id="sec" type="range" min="0" max="${LG(e).len * 60}" step="5" value="${e.sec}" aria-label="Restzeit im Abschnitt">${e.unsure || e.ask ? '<button class="go full" data-ok="1">Stimmt so</button>' : ''}<p class="note">Von ${time(e.t)} Uhr. Dieses Spiel läuft hier nicht von selbst weiter. Für neue Zahlen mach einen neuen Screenshot.${e.odds ? '' : ' Im Bild war keine Über/Unter-Quote. Mit ihr wird die Prognose deutlich besser.'}</p></section>`;
+  const askBox = e => !man(e) ? '' : `<section class="${e.unsure || e.ask ? 'best' : ''}"><h3>${e.unsure || e.ask ? 'Bitte kurz prüfen' : 'Stand aus dem Bild'}</h3>${e.typed ? '<p>Trag den Stand ein, den du bei Tipico siehst.</p>' : e.unsure ? '<p>Der Spielstand war schwer zu lesen.</p>' : ''}<div class="fix"><label>${esc(e.home.short)}<input id="fh" type="number" inputmode="numeric" value="${e.nos ? '' : e.home.score}"></label><label>${esc(e.away.short)}<input id="fa" type="number" inputmode="numeric" value="${e.nos ? '' : e.away.score}"></label></div><div class="seg">${Array.from({ length: LG(e).per }, (_, i) => `<button data-per="${i + 1}" aria-pressed="${e.period === i + 1}">${i + 1}. ${LG(e).per === 2 ? 'HZ' : 'V'}</button>`).join('')}</div><p>Noch <b id="secv">${mm(e.sec)}</b> im ${part(e)}${e.ask ? ', die Uhr war nicht im Bild' : ''}</p><input id="sec" type="range" min="0" max="${LG(e).len * 60}" step="5" value="${e.sec}" aria-label="Restzeit im Abschnitt">${e.unsure || e.ask ? '<button class="go full" data-ok="1">Stimmt so</button>' : ''}<p class="note">Von ${time(e.at || e.t)} Uhr. Dieses Spiel läuft hier nicht von selbst weiter. Für neue Zahlen mach einen neuen Screenshot.${e.odds ? '' : ' Im Bild war keine Über/Unter-Quote. Mit ihr wird die Prognose deutlich besser.'}</p></section>`;
   function tipTab(e, c) {
     const { r, now, pre } = c, o = e.odds, lv = o?.live, odd = x => x > 1 ? num(x) : '–'; let H = '';
     if (e.done) { const z = Engine.lines(Engine.before(pre), .9), T = c.T0; return `<section class="ans"><small>Prognose vor dem Spiel</small><h2>${Math.round(pre.t)} Punkte</h2><p>Gefallen sind ${T}. ${T > z.up.x && T < z.un.x ? '<b class="ok">Beide 90-%-Tipps waren richtig</b>' : '<b class="no">Ein 90-%-Tipp war falsch</b>'} (Über ${ln(z.up.x)}, Unter ${ln(z.un.x)}).</p></section>`; }
-    if (e.shot && (e.nos || e.unsure)) return askBox(e) + shotBox(e, null);
+    if (man(e) && (e.nos || e.unsure)) return askBox(e) + shotBox(e, null);
+    if (run(e)) H += '<section class="msg"><b>Das Spiel läuft gerade.</b> Den Live-Stand bekomme ich für diese Liga nicht automatisch. Mach bei Tipico einen Screenshot mit Spielstand und Über/Unter. <button class="go alt full" data-start="1" style="margin-top:12px">Stand selbst eintragen</button></section>';
     if (!e.demo) H += (e.ask ? askBox(e) : '') + shotBox(e, c) + (e.ask ? '' : askBox(e));
     const z = Engine.lines(r, sure), t = (k, w, x) => `<div class="${k}"><span>${w}</span>${x ? `<b>${ln(x.x)}</b><small>${pc(x.p)}, ${fair(x.p)}</small>` : '<b>–</b><small>nicht mehr möglich</small>'}</div>`;
     H += `<section class="ans"><small>${now ? 'Live-Prognose' : 'Prognose vor dem Spiel'}</small><h2>${Math.round(r.mean)} Punkte</h2><p>erwartet die App am Ende. ${r.q > .1 && r.q < .999 ? `Verlängerung: ${pc(r.q)}, ist eingerechnet.` : r.q >= .999 ? 'Es geht in die Verlängerung.' : ''}</p><div class="seg" role="group" aria-label="Sicherheit">${[.9, .95, .99].map(x => `<button data-sure="${x}" aria-pressed="${x === sure}">${Math.round(x * 100)} %</button>`).join('')}</div><div class="two">${t('ov', 'Über', z.up)}${t('un', 'Unter', z.un)}</div><p class="note">${sure === .99 ? 'Fast sicher, aber Wettanbieter zahlen dafür kaum etwas.' : `Diese beiden Tipps haben je ${Math.round(sure * 100)} % Chance.`}</p></section>`;
     const s = seen[e.id], ch = now && lv && s?.old != null && s.old !== lv.total ? lv.total - s.old : 0;
-    if (now && lv) H += `<section><h3>Buchmacher live</h3><div class="ln"><span>Linie</span><small>${ch ? (ch > 0 ? 'gestiegen' : 'gefallen') : ''}</small><b>${ln(lv.total)}</b></div><div class="ln"><span>Über / Unter</span><small></small><b>${odd(lv.ov)} / ${odd(lv.un)}</b></div>${o.pre?.total ? `<div class="ln"><span>Vor dem Spiel</span><small></small><b>${ln(o.pre.total)}</b></div>` : ''}<p class="note">${e.shot ? 'Aus deinem Screenshot.' : esc(o.by) + ' aus den USA, nicht Tipico.'} ${e.shot ? '' : !c.line ? 'Diese Linie ist schon älter und zählt gerade nicht mit.' : c.line.age == null ? 'Kommt nur alle paar Spielminuten neu.' : c.line.age < 1 ? 'Gerade erst geändert.' : 'Geändert vor ' + Math.round(c.line.age) + ' Spielminuten.'}</p></section>`;
+    if (now && lv) H += `<section><h3>Buchmacher live</h3><div class="ln"><span>Linie</span><small>${ch ? (ch > 0 ? 'gestiegen' : 'gefallen') : ''}</small><b>${ln(lv.total)}</b></div><div class="ln"><span>Über / Unter</span><small></small><b>${odd(lv.ov)} / ${odd(lv.un)}</b></div>${o.pre?.total ? `<div class="ln"><span>Vor dem Spiel</span><small></small><b>${ln(o.pre.total)}</b></div>` : ''}<p class="note">${man(e) ? 'Aus deinem Screenshot.' : esc(o.by) + ' aus den USA, nicht Tipico.'} ${man(e) ? '' : !c.line ? 'Diese Linie ist schon älter und zählt gerade nicht mit.' : c.line.age == null ? 'Kommt nur alle paar Spielminuten neu.' : c.line.age < 1 ? 'Gerade erst geändert.' : 'Geändert vor ' + Math.round(c.line.age) + ' Spielminuten.'}</p></section>`;
     else if (o?.pre?.total) H += `<section><h3>Buchmacher vor dem Spiel</h3><div class="ln"><span>Linie</span><small></small><b>${ln(o.pre.total)}</b></div>${o.pre.ov > 1 ? `<div class="ln"><span>Über / Unter</span><small></small><b>${odd(o.pre.ov)} / ${odd(o.pre.un)}</b></div>` : ''}<p class="note">${esc(o.by)} aus den USA, nicht Tipico.</p></section>`;
     const w = Math.max(1, Math.round(r.sd * .42)), mid = Math.floor(r.m) + .5, rows = []; for (let i = -5; i <= 5; i++) { const x = mid + i * w; if (x > r.T) rows.push(x); }
     if (rows.length) H += `<section><h3>Alle Linien</h3><div class="ld hd"><span>Linie</span><span></span><b>Über</b><b>Unter</b></div>${rows.map(x => { const p = Engine.over(r, x); return `<div class="ld"><span>${ln(x)}</span><div class="split"><i class="o" style="flex:${p}"></i><i class="u" style="flex:${1 - p}"></i></div><b>${pc(p)}</b><b>${pc(1 - p)}</b></div>`; }).join('')}</section>`;
@@ -224,7 +251,7 @@
   const WHAT = ['Wie viele Angriffe es gibt', 'Wie gut geworfen wird', 'Wie die Teams sonst spielen', 'Was im Spiel passiert', 'Was der Buchmacher erwartet'];
   function sysTab(e, c) {
     const { r } = c, on = r.subs.filter(x => !x.off).length, d = t => { const x = Math.round(t - r.mean); return x ? (x > 0 ? '+' : '−') + Math.abs(x) : '0'; };
-    return `<section class="ans"><small>5 große Systeme, ${r.subs.length} Fähigkeiten, ${on} davon aktiv</small><h2>${Math.round(r.mean)} Punkte</h2><p>ist das gemeinsame Ergebnis. Die Zahl daneben zeigt, wie weit ein System davon abweicht.</p></section>` + r.big.map((b, g) => { const S = r.subs.filter(x => x.g === g), n = S.filter(x => !x.off).length; return `<details data-g="${g}"${openG[g] ? ' open' : ''}><summary><span>${esc(b.name)}<small>${WHAT[g]}, ${S.length} Fähigkeiten</small></span><b>${b.off ? '–' : Math.round(b.t)}</b><i class="${b.off ? '' : b.t > r.mean + .5 ? 'ok' : b.t < r.mean - .5 ? 'bl' : ''}">${b.off ? '' : d(b.t)}</i></summary>${openG[g] ? S.map(x => `<div class="ln"><span>${esc(x.name)}</span><small>${x.off ? (x.later ? 'erst im Spiel' : 'keine Daten') : ''}</small><b>${x.off ? '–' : Math.round(x.t)}</b></div>`).join('') : ''}</details>`; }).join('') + '<p class="note">Jede Fähigkeit zeigt, wie viele Punkte sie allein erwarten würde. Wie stark sie zählt, wurde an über 14.000 NBA-, WNBA- und College-Spielen seit 2015 geeicht. Was nichts brachte, zählt fast nichts. Vor dem Spiel zählt die Buchmacher-Linie am meisten.</p>';
+    return `<section class="ans"><small>5 große Systeme, ${r.subs.length} Fähigkeiten, ${on} davon aktiv</small><h2>${Math.round(r.mean)} Punkte</h2><p>ist das gemeinsame Ergebnis. Die Zahl daneben zeigt, wie weit ein System davon abweicht.</p></section>` + r.big.map((b, g) => { const S = r.subs.filter(x => x.g === g), n = S.filter(x => !x.off).length; return `<details data-g="${g}"${openG[g] ? ' open' : ''}><summary><span>${esc(b.name)}<small>${WHAT[g]}, ${S.length} Fähigkeiten</small></span><b>${b.off ? '–' : Math.round(b.t)}</b><i class="${b.off ? '' : b.t > r.mean + .5 ? 'ok' : b.t < r.mean - .5 ? 'bl' : ''}">${b.off ? '' : d(b.t)}</i></summary>${openG[g] ? S.map(x => `<div class="ln"><span>${esc(x.name)}</span><small>${x.off ? (x.later ? 'erst im Spiel' : 'keine Daten') : ''}</small><b>${x.off ? '–' : Math.round(x.t)}</b></div>`).join('') : ''}</details>`; }).join('') + '<p class="note">Jede Fähigkeit zeigt, wie viele Punkte sie allein erwarten würde. Wie stark sie zählt, wurde an über 14.000 NBA-, WNBA- und College-Spielen seit 2015 geeicht.' + (e.w ? ' Für diese Liga gibt es keine Wurf-Statistik, deshalb fehlen Tempo und Treffer.' : '') + ' Was nichts brachte, zählt fast nichts. Vor dem Spiel zählt die Buchmacher-Linie am meisten.</p>';
   }
   function statTab(e, h, c) {
     let H = ''; const T = e.home.score + e.away.score;
@@ -266,7 +293,7 @@
   $('games').onclick = ev => { const b = ev.target.closest('[data-id]'); if (b) location.hash = 'm-' + b.dataset.id; };
   $('body').onclick = ev => {
     const t = ev.target, d = t.dataset || {}, redo = () => { const e = find(open); if (e) render(e, (e.demo ? demo.hist : hist[e.lg]) || { matches: [], names: {} }, false); };
-    if (t.id === 'again') show('1'); if (d.sure) { sure = +d.sure; store('kr-sure', sure); redo(); } if (d.view) { view = d.view; redo(); } if (d.paste) paste(); if (d.ok || d.per) { const e = find(open); if (e?.shot) { if (d.per) e.period = +d.per; else if (e.nos) return toast('Trag bitte zuerst den Spielstand ein.'); fixed(e, !!d.ok); } }
+    if (t.id === 'again') show('1'); if (d.sure) { sure = +d.sure; store('kr-sure', sure); redo(); } if (d.view) { view = d.view; redo(); } if (d.paste) paste(); if (d.start) { const e = find(open); fromShot({ names: [], per: 1, sec: 300, q: [[], []], score: null, safe: false }, '', e); e.ask = e.typed = true; render(e, hist[e.lg], false); } if (d.ok || d.per) { const e = find(open); if (e && man(e)) { if (d.per) e.period = +d.per; else if (e.nos) return toast('Trag bitte zuerst den Spielstand ein.'); fixed(e, !!d.ok); } }
     const s = t.closest('summary'); if (s) { ev.preventDefault(); const g = s.parentNode.dataset.g; openG[g] = !openG[g]; redo(); }
   };
   document.addEventListener('change', ev => { if (ev.target.dataset?.shot) { const f = [...ev.target.files]; ev.target.value = ''; shot(f); } });
@@ -274,7 +301,7 @@
   function fixed(e, ok) { if (ok && !e.nos) { e.unsure = e.ask = false; } if (e.home.per.length && e.home.per.reduce((a, b) => a + b, 0) !== e.home.score || e.away.per.length && e.away.per.reduce((a, b) => a + b, 0) !== e.away.score) e.home.per = [], e.away.per = []; delete seen[e.id]; delete cache[e.id]; render(e, hist[e.lg], false); }
   document.addEventListener('input', ev => { if (ev.target.id !== 'sec') return; const e = find(open); if (e) $('secv').textContent = mm(+ev.target.value); });
   document.addEventListener('change', ev => {
-    const e = open && find(open), id = ev.target.id; if (!e?.shot || !['sec', 'fh', 'fa'].includes(id)) return; const v = Math.max(0, Math.round(+ev.target.value) || 0);
+    const e = open && find(open), id = ev.target.id; if (!e || !man(e) || !['sec', 'fh', 'fa'].includes(id)) return; const v = Math.max(0, Math.round(+ev.target.value) || 0);
     if (id === 'sec') e.sec = v; else { e[id === 'fh' ? 'home' : 'away'].score = Math.min(250, v); const a = $('fh').value, b = $('fa').value; if (e.nos && (a === '' || b === '')) return; e.nos = false; } fixed(e, id !== 'sec' && !e.ask);
   });
   document.addEventListener('pointerdown', ev => { if (ev.target.closest?.('label.go,[data-paste]')) Scan.warm().catch(() => { }); }, { passive: true });
@@ -285,12 +312,12 @@
   addEventListener('hashchange', route); document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); update(); } });
   // etwa alle 10 Sekunden, wenn ein Spiel läuft, sonst seltener
   let last = Date.now(); setInterval(() => { if (document.hidden) return; const now = Date.now(), hot = events.some(e => near(e, now)); if (now - last >= (hot ? 1e4 : 6e4)) { last = now; load(); } }, 1000);
-  load().then(route);
+  load().then(async () => { await wload(); route(); });
   // Offenes Live-Spiel: jede Sekunde neu rechnen, alle 5 Sekunden neue Daten holen. Während getippt oder gedrückt wird, bleibt die Anzeige ruhig.
   for (const t of ['pointerdown', 'pointerup']) document.addEventListener(t, () => { press = Date.now(); }, { passive: true });
   setInterval(async () => {
     const e = open && !isDemo(open) && find(open); if (!e || !live(e) || document.hidden) return;
-    if (e.shot) return;
+    if (man(e)) return;
     if ($('age')) $('age').textContent = gotAt ? 'Daten vor ' + Math.max(0, Math.round((Date.now() - gotAt) / 1000)) + ' s geholt' : '';
     if (busyShot) return;
     if (!asking && Date.now() - (sumAt[e.id] || 0) >= 5000) { asking = true; try { await detail(); } finally { asking = false; } return; }

@@ -12,7 +12,7 @@
   };
   // Zählwerte eines normalen Spiels je Liga (beide Teams), für "heute gegen normal"
   const K0 = { v: 198, fga: 176, fgm: 83, m3: 25, a3: 70, ftm: 35, fta: 45, or: 22, dr: 66, to: 27, fo: 38, tm: 11, lc: 9 };
-  let WW = null; const PW = () => WW || root.Weights || { K: {}, pro: {}, college: {} }, grp = lg => /college/.test(lg) ? 'college' : 'pro', KK = lg => ({ ...K0, ...(PW().K[lg] || {}) });
+  let WW = null; const PW = () => WW || root.Weights || { K: {}, pro: {}, college: {} }, grp = lg => /^w\d|^fiba/.test(lg) ? 'world' : /college/.test(lg) ? 'college' : 'pro', KK = lg => ({ ...K0, ...(PW().K[lg] || {}) });
 
   function cdf(z) {
     const t = 1 / (1 + .2316419 * Math.abs(z)), p = .3989422804 * Math.exp(-z * z / 2) * t * (.31938153 + t * (-.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
@@ -60,10 +60,10 @@
     const X = [z(V, eff), z(V2, eff), (vol5(gh) + vol5(ga)) * eff, (rh === 0) + (ra === 0), rh + ra - 3, z(F, VL), z(F2, VL), z(adj(sv(luck), 120, 3, H), 1), z(adj(sv(x => x[5]), 120, 4), 3), z(adj(sv(x => x[4]), 120, 4), 1), z(adj(sv(x => x[2] - x[5]), 120, 4), 2), z(adj(sv(x => x[3]), 120, 4), 1), z(adj(sv(x => x[7]), 120, 4), 2),
       dev(cur(gh), 4) + dev(cur(ga), 4), opt.neutral ? null : side(gh, 1) + side(ga, -1), dev(gh.slice(-5), 4) + dev(ga.slice(-5), 4), dev(gh.slice(-10), 5) + dev(ga.slice(-10), 5), mine ? a0 - base : null, adj(pts, 30, 3, H), duel.length ? duel.reduce((p, x) => p + x.T - a0, 0) / (duel.length + 5) : null, z(adj(half(0), 120, 3), 2), z(adj(half(1), 120, 3), 2), adj(sv(x => x[6]), 120, 4), Math.min(30, Math.abs(md)), 2 * (A2 - A), opt.neutral ? 1 : 0];
     const W = PW()[grp(lg)] || {}, has = X.map(x => x != null && isFinite(x)), x0 = X.map((x, i) => has[i] ? x : 0), P = W.pre || { c: 0, w: PRE.map((_, i) => i === 17 ? 1 : 0), u: PRE.map(() => [0, 1]) }, own = base + P.c + x0.reduce((p, x, i) => p + x * P.w[i], 0);
-    const st = (PW().st || {})[lg] || [.085 * base, .08 * base], line = fairLine(opt.odds, 18), op = opt.odds?.open, mv = line && op ? clamp(opt.odds.total - op, -15, 15) : 0;
+    const wd = grp(lg) === 'world', st = (PW().st || {})[lg] || wd && W.st || [.085 * base, .08 * base], line = fairLine(opt.odds, 18), op = opt.odds?.open, mv = line && op ? clamp(opt.odds.total - op, -15, 15) : 0;
     const MX = line ? [line, mv, Math.min(30, Math.abs(md)), own - line] : null, MW = W.mk || [0, 0, 0, 0], T = line ? line + MW[0] + MW[1] * mv + MW[2] * MX[2] + MW[3] * MX[3] : own;
     const subs = PRE.map(([g, name], i) => has[i] ? { g, name, t: base + P.u[i][0] + P.u[i][1] * X[i], w: Math.abs(P.w[i]) } : { g, name, off: true }).concat(MARK.map(([g, name], i) => line ? { g, name, t: i ? line + MW[0] + MW[i] * MX[i] : line } : { g, name, off: true }));
-    const big = BIG.map((name, g) => { if (g === 3) return { name, off: true, later: true }; if (g === 4) return line ? { name, t: T } : { name, off: true }; const B = W.big?.[g]; return { name, t: B ? base + B.c + x0.reduce((p, x, i) => p + x * (B.w[i] || 0), 0) : own }; });
+    const big = BIG.map((name, g) => { if (g === 3) return { name, off: true, later: true }; if (wd && g < 2) return { name, off: true }; if (g === 4) return line ? { name, t: T } : { name, off: true }; const B = W.big?.[g]; return { name, t: B ? base + B.c + x0.reduce((p, x, i) => p + x * (B.w[i] || 0), 0) : own }; });
     return { L, lg, k: kk, t: T, own, line, m: md, st: st[line ? 1 : 0], avg: base, X: x0, MX, subs, big, dV: x0[0], dF: x0[5], dL: has[7] && has[17] ? x0[7] - x0[17] : 0, b2b: x0[3], mv, sample: [cur(gh).length, cur(ga).length] };
   }
 
@@ -92,8 +92,8 @@
     }
     let own = T + mu, m = own; const B = s.line; if (B && !s.ot && f > 0) m = (s.lw ?? .3) * (B - q * otp) + (1 - (s.lw ?? .3)) * own; // lw = Gewicht nach Alter der Live-Linie
     m = Math.max(m, T); const base = T + W.b * f * pre.t + sh, xo = q * otp, C = PW()[grp(pre.lg)]?.live?.big, st = x => Math.max(T, x + xo);
-    const subs = pre.subs.map(x => x.off ? x : { g: x.g, name: x.name, t: s.ot ? st(own) : st(T + x.t * f), pre: 1 }).concat(X ? LIVE.map(([g, name], i) => ({ g, name, t: st(base + X[i] * W.u[i]), x: X[i] })) : [], [B ? { g: 4, name: 'Live-Linie', t: Math.max(T, B) } : { g: 4, name: 'Live-Linie', off: true }]);
-    const big = BIG.map((name, g) => ({ name, t: s.ot ? st(own) : g === 2 ? (pre.big[2].off ? null : st(T + f * pre.big[2].t)) : g === 4 ? (B ? Math.max(T, B) : pre.line ? st(T + f * pre.line) : null) : C?.[g] ? st(base + X.reduce((p, x, i) => p + x * (C[g][i] || 0), 0)) : st(base) })).map(x => x.t == null ? { name: x.name, off: true } : x);
+    const subs = pre.subs.map(x => x.off ? x : { g: x.g, name: x.name, t: s.ot ? st(own) : st(T + x.t * f), pre: 1 }).concat(X ? LIVE.map(([g, name], i) => !s.c && (i < 19 || i > 19 && i < 23 || i > 27 && i < 33) ? { g, name, off: true } : ({ g, name, t: st(base + X[i] * W.u[i]), x: X[i] })) : [], [B ? { g: 4, name: 'Live-Linie', t: Math.max(T, B) } : { g: 4, name: 'Live-Linie', off: true }]);
+    const big = BIG.map((name, g) => ({ name, t: s.ot ? st(own) : g === 2 ? (pre.big[2].off ? null : st(T + f * pre.big[2].t)) : g === 4 ? (B ? Math.max(T, B) : pre.line ? st(T + f * pre.line) : null) : grp(pre.lg) === 'world' && g < 2 && !s.ot ? null : C?.[g] ? st(base + X.reduce((p, x, i) => p + x * (C[g][i] || 0), 0)) : st(base) })).map(x => x.t == null ? { name: x.name, off: true } : x);
     return { T, f, q, otp, m, sd, d, mean: m + xo, own: own + xo, big, subs };
   }
   // Streuung der restlichen Punkte: gemessen je Restzeit, getrennt nach knappem und klarem Spielstand
