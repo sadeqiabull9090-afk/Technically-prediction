@@ -8,3 +8,5 @@
 - Nach Änderungen `version.json` erhöhen, dann laden sich installierte Apps neu
 
 Geeicht: NBA Herbst 2015 bis Sommer 2025, WNBA 2017 bis 2025, NCAA Männer 2025/26. Geprüft an Spielen danach: 1.813 NBA, 665 WNBA (2025 teils zum Eichen benutzt), 1.030 NCAA Männer (2026/27), dazu NBL, G League und NCAA Frauen (nie zum Eichen benutzt).
+
+Ligen aus aller Welt (`world.js`): Live-Stand, Viertel und Über/Unter-Linien von SportScore (kostenlos, ohne Schlüssel; Bedingung: sichtbarer Link "Powered by SportScore", rund 10.000 Abfragen in 24 Stunden). Keine Uhr, die Restzeit wird geschätzt. Grundbestand neu bauen: `training/crawl.py`, dann `node buildworld.js state.json`. Geprüft an 1.407 Spielen, die nie zum Eichen benutzt wurden: 90-%-Tipps vor dem Spiel trafen zu 91 bis 93 %.
