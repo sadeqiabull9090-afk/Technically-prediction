@@ -95,9 +95,9 @@
     if (failed) $('stale').textContent = snap ? 'Vorschau mit gespeicherten Daten vom ' + new Date(snap.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) + ' Uhr. Echte Live-Spiele laufen nur in der App auf einer eigenen Adresse. Probiere hier unten das Testspiel aus.'
       : 'Keine Verbindung zu den Spieldaten. ' + (events.length ? 'Du siehst den letzten Stand.' : 'Prüfe dein Internet und tippe auf ↻.');
     for (const [k, id] of [['live', 't-live'], ['today', 't-today'], ['tom', 't-tom'], ['safe', 't-safe'], ['book', 't-book']]) $(id).setAttribute('aria-pressed', tab === k);
-    $('search').hidden = tab === 'book'; if (tab === 'book') { const o = bookHtml(); if (list.h !== o) { list.h = o; $('games').innerHTML = o; } return; }
+    $('search').hidden = tab === 'book' || tab === 'safe'; if (tab === 'book') { const o = bookHtml(); if (list.h !== o) { list.h = o; $('games').innerHTML = o; } return; }
     const D = snap ? new Date(snap.at) : day(); if (tab === 'tom') D.setDate(D.getDate() + 1);
-    const q = $('search').value.trim().toLowerCase();
+    const q = tab === 'safe' ? '' : $('search').value.trim().toLowerCase();
     const sure = e => { const v = verdicts[e.id]; return !e.done && !off(e) && v?.safe && (!live(e) || Date.now() - v.at < 3e5) ? v.safe : null; };
     const L = events.filter(e => (tab === 'safe' ? sure(e) : tab === 'live' ? live(e) : ymd(new Date(e.t)) === ymd(D) || (tab === 'today' && live(e))) && (!q || (e.home.name + ' ' + e.away.name + ' ' + e.league).toLowerCase().includes(q)));
     const G = {}; for (const e of L) (G[e.lid] ||= []).push(e);
@@ -109,7 +109,7 @@
     };
     const row = e => `<button class="m" data-id="${esc(e.id)}"><time class="${live(e) ? 'lv' : ''}" data-clock="${esc(e.id)}">${esc(clock(e))}</time><span><span>${crest(e.home)}${esc(e.home.name)}</span><span>${crest(e.away)}${esc(e.away.name)}</span></span><b>${e.state === 'pre' || off(e) ? '' : e.home.score + '<br>' + e.away.score}</b>${pick(e)}</button>`;
     const intro = tab === 'safe' && !snap ? `<p class="note">Nur Tipps, die mindestens 95 % erreichen. Im Test mit neuen Spielen trafen davon etwa 96 von 100. Die Quoten sind dafür sehr niedrig, und etwa jeder 25. Tipp geht trotzdem schief.</p>` : '';
-    const html = intro + (Object.values(G).sort((a, b) => rank(a) - rank(b) || a[0].league.localeCompare(b[0].league)).map(g => `<div class="lg">${esc(g[0].league)}</div><div class="list">${g.sort((a, b) => live(b) - live(a) || a.t - b.t).map(row).join('')}</div>`).join('')
+    const html = (tab === 'safe' ? topHtml() : '') + intro + (Object.values(G).sort((a, b) => rank(a) - rank(b) || a[0].league.localeCompare(b[0].league)).map(g => `<div class="lg">${esc(g[0].league)}</div><div class="list">${g.sort((a, b) => live(b) - live(a) || a.t - b.t).map(row).join('')}</div>`).join('')
       || `<p class="empty">${q ? 'Nichts gefunden.' : tab === 'safe' ? (working ? 'Die Spiele werden gerade ausgewertet …' : 'Gerade erreicht kein Spiel 95 %.') : tab === 'live' ? 'Gerade läuft kein Spiel. Unter „Heute“ siehst du, was noch kommt.' : 'Keine Spiele gefunden.'}</p>`);
     const dm = '<div class="lg">Testspiel im Zeitraffer</div><div class="list"><button class="m" data-id="1"><time>Test</time><span><span>Hull – Leeds vom 29.12.</span></span><b></b></button></div>';
     const out = snap ? dm + html : tab === 'safe' ? html : html + dm;
@@ -198,43 +198,68 @@
 
   // Sicherheit in Worten. "Fast sicher" ab 98 %: im Test traf das in 183 von 184 Spielen zu
   const level = p => p >= .98 ? ['Fast sicher', 5] : p >= .85 ? ['Sehr hoch', 4] : p >= .7 ? ['Hoch', 3] : p >= .5 ? ['Mittel', 2] : ['Offen', 1];
-  // Tipp ab einer Mindest-Wahrscheinlichkeit, sonst null. .95 = sicherer Tipp, .85 = Haupttipp (im Test 9 von 10 richtig)
-  function safeTip(e, c, min = .95) {
+  // Haupttipp: ab 88 %, ein Sieg erst ab 93 %. Top-Tipp: der sicherste, aber nichts, was schon so gut wie entschieden ist
+  const strong = x => x.p >= (x.g ? .88 : .93), best = x => x.p < .985;
+  // Tipp ab einer Mindest-Wahrscheinlichkeit, sonst null. .95 = sicherer Tipp, mit strong = Haupttipp (im Test 9 von 10 richtig)
+  function safeTip(e, c, min = .95, how) {
     if (e.done || Math.min(...c.pre.sample) < 6 || (live(e) && !c.now)) return null;
     // kleine Ligen: "über 0,5" vor dem Anpfiff erst ab 96 % als sicher zeigen, sonst trifft es zu selten
-    const s = Sim.safe(c.G, c.now ? [e.home.score, e.away.score] : [0, 0], min).find(x => !(min >= .95 && e.af && !c.now && x.k === 'over' && x.p < .96)); if (!s) return null; const h = e.home.short, a = e.away.short, f = n => n + ',5 Tore';
+    const s = Sim.safe(c.G, c.now ? [e.home.score, e.away.score] : [0, 0], min).filter(x => !how || how(x)).sort((x, y) => how === best ? y.p - x.p : 0).find(x => !((min >= .95 || how === best) && e.af && !c.now && x.k === 'over' && x.p < .96)); if (!s) return null; const h = e.home.short, a = e.away.short, f = n => n + ',5 Tore';
     return { p: s.p, g: s.g, k: s.k, x: s.x, at: Date.now(), t: { home: h + ' gewinnt', away: a + ' gewinnt', nota: h + ' verliert nicht (1X)', noth: a + ' verliert nicht (X2)', hs: h + ' trifft', as: a + ' trifft', over: 'Über ' + f(s.x), under: 'Unter ' + f(s.x) }[s.k] };
   }
-  const rate = (e, c) => { const v = { ...answer(e, c), safe: safeTip(e, c), main: safeTip(e, c, .85), tip: tips(e, c), at: Date.now() }; keep(e, v.main); return v; };
+  const rate = (e, c) => { const v = { ...answer(e, c), safe: safeTip(e, c), main: safeTip(e, c, .88, strong), best: safeTip(e, c, .9, best), tip: tips(e, c), at: Date.now() }; keep(e, v.main); return v; };
   // ---- Bilanz: der erste Haupttipp zu einem Spiel wird festgeschrieben und nie geändert, nach dem Abpfiff wird er geprüft
   let book = {}; try { book = JSON.parse(localStorage.getItem('tr-tipps') || '{}'); } catch { }
   for (const i in book) if (book[i].k === 'under' && book[i].x > 2 && book[i].t > Date.now()) delete book[i]; // unter 3,5 gibt es beim Wettanbieter nicht: vor dem Anpfiff neu tippen
-  const saveBook = () => { const k = Object.keys(book).sort((a, b) => book[a].t - book[b].t); for (const x of k.slice(0, Math.max(0, k.length - 400))) delete book[x]; try { localStorage.setItem('tr-tipps', JSON.stringify(book)); } catch { } };
+  // Top 7: feste Runden mit den 7 sichersten Tipps, werden nach dem Tippen nie geändert
+  let tops = []; try { tops = JSON.parse(localStorage.getItem('tr-top7') || '[]'); } catch { }
+  const slips = id => [book[id], ...tops.flatMap(t => t.L).filter(b => b.id === id)].filter(Boolean);
+  const saveBook = () => { tops = tops.slice(0, 30); try { localStorage.setItem('tr-top7', JSON.stringify(tops)); } catch { } const k = Object.keys(book).sort((a, b) => book[a].t - book[b].t); for (const x of k.slice(0, Math.max(0, k.length - 400))) delete book[x]; try { localStorage.setItem('tr-tipps', JSON.stringify(book)); } catch { } };
   function keep(e, m) {
     if (!m || e.demo || e.done || off(e) || book[e.id] || (live(e) && (e.period > 2 || minuteOf(e) > 80))) return;
     book[e.id] = { t: e.t, h: e.home.short, a: e.away.short, tip: m.t, k: m.k, x: m.x, p: +m.p.toFixed(3), at: Date.now(), m: live(e) ? Math.max(1, Math.round(minuteOf(e))) : 0, sc: live(e) ? e.home.score + ':' + e.away.score : '' }; saveBook();
   }
   // Ergebnis eintragen. Verlängerung zählt nicht, weil Wetten nach 90 Minuten gelten.
   function settle(id, h, a, extra) {
-    const b = book[id]; if (!b || b.ok !== undefined || !(h >= 0 && a >= 0)) return;
-    b.end = h + ':' + a; b.ok = extra ? null : { home: h > a, away: h < a, nota: h >= a, noth: h <= a, hs: h > 0, as: a > 0, over: h + a > b.x, under: h + a <= b.x }[b.k]; saveBook();
+    if (!(h >= 0 && a >= 0)) return;
+    for (const b of slips(id)) if (b.ok === undefined) { b.end = h + ':' + a; b.ok = extra ? null : { home: h > a, away: h < a, nota: h >= a, noth: h <= a, hs: h > 0, as: a > 0, over: h + a > b.x, under: h + a <= b.x }[b.k]; } saveBook();
   }
   const xt = n => /AET|PEN|EXTRA|SHOOT/i.test(n || '');
   let checking = false;
   async function check() {
-    for (const e of events) if (e.done && book[e.id]) settle(e.id, e.home.score, e.away.score, xt(e.name) || e.period > 2);
+    for (const e of events) if (e.done && slips(e.id).length) settle(e.id, e.home.score, e.away.score, xt(e.name) || e.period > 2);
     if (checking || snap) return; checking = true; const now = Date.now();
     // Spiele, die nicht mehr in der Liste stehen, einzeln nachschlagen
-    for (const id of Object.keys(book).filter(i => book[i].ok === undefined && now - book[i].t > 135 * 6e4 && now - (book[i].q || 0) > 9e5).slice(0, 12)) {
-      const b = book[id]; b.q = now;
+    const ids = [...new Set([...tops.flatMap(t => t.L).map(b => b.id), ...Object.keys(book)])].filter(i => slips(i).some(b => b.ok === undefined && now - b.t > 135 * 6e4 && now - (b.q || 0) > 9e5)).slice(0, 12);
+    for (const id of ids) {
+      const B = slips(id), b = B.find(x => x.ok === undefined); for (const x of B) x.q = now;
       try {
         if (id[0] === 'a') { const m = (await get('https://sportscore.com/api/widget/match/?sport=football&id=' + id.slice(1))).match; if (m?.status === 'finished') settle(id, +m.home_score, +m.away_score, m.home_shootout_score != null || xt(m.status_text)); }
         else { const c = (await get(API + 'all/summary?event=' + id)).header.competitions[0], g = k => +c.competitors.find(x => x.homeAway === k).score; if (c.status.type.completed) settle(id, g('home'), g('away'), xt(c.status.type.name)); }
       } catch { }
-      if (b.ok === undefined && now - b.t > 3 * 864e5) delete book[id]; // verlegt oder abgesagt
+      if (b.ok === undefined && now - b.t > 3 * 864e5) { for (const x of B) if (x.ok === undefined) x.ok = null; delete book[id]; } // verlegt oder abgesagt
       await wait(300);
     }
-    checking = false; saveBook(); if (tab === 'book') list();
+    checking = false; saveBook(); if (tab === 'book' || tab === 'safe') list();
+  }
+  let ready = false; // erst tippen, wenn alle Spiele einmal ausgewertet sind
+  function pool() {
+    const now = Date.now(); return events.filter(e => { const v = verdicts[e.id]; return v?.best && !e.done && !off(e) && !/friendly/i.test(e.league) && (live(e) ? e.period < 3 && minuteOf(e) >= 5 && minuteOf(e) <= 75 && now - v.at < 3e5 : e.t > now && e.t < now + 30 * 36e5); }).sort((a, b) => verdicts[b.id].best.p - verdicts[a.id].best.p).slice(0, 7);
+  }
+  function draw7() {
+    const P = pool(); if (P.length < 7) return false;
+    tops.unshift({ at: Date.now(), L: P.map(e => { const m = verdicts[e.id].best; return { id: e.id, t: e.t, lg: e.league, h: e.home.short, a: e.away.short, tip: m.t, k: m.k, x: m.x, p: +m.p.toFixed(3), m: live(e) ? Math.max(1, Math.round(minuteOf(e))) : 0, sc: live(e) ? e.home.score + ':' + e.away.score : '' }; }).sort((a, b) => a.t - b.t) }); saveBook(); return true;
+  }
+  function topHtml() {
+    if (snap) return ''; if (ready && !tops.length) draw7();
+    const T = tops[0], fin = T && T.L.every(b => b.ok !== undefined), cnt = t => [t.L.filter(b => b.ok).length, t.L.filter(b => b.ok !== null).length];
+    if (!T) return `<section class="top" style="margin-top:14px"><h3>Meine Top 7</h3><p class="say" style="margin:0">${ready ? 'Gerade gibt es keine 7 Spiele, die sicher genug sind. Schau später wieder rein.' : 'Die Spiele werden gerade ausgewertet …'}</p></section>`;
+    const q7 = T.L.reduce((q, b) => q * b.p, 1), q6 = q7 * (1 + T.L.reduce((q, b) => q + (1 - b.p) / b.p, 0)); // Chancen dieser 7 Tipps, Spiele unabhängig gerechnet
+    const [ok, n] = cnt(T), bad = T.L.filter(b => b.ok === false).length, wait = T.L.filter(b => b.ok === undefined).length;
+    const row = b => { const e = find(b.id), on = e && live(e); return `<button class="m" data-id="${e ? esc(b.id) : ''}"><time class="${on ? 'lv' : ''}"${on ? ` data-clock="${esc(b.id)}"` : ''}>${on ? esc(clock(e)) : (b.t > Date.now() && ymd(new Date(b.t)) > ymd(day()) ? 'Morgen<br>' : '') + esc(time(b.t))}</time><span><span>${esc(b.h)}</span><span>${esc(b.a)}</span></span><b>${b.end ? esc(b.end).replace(':', '<br>') : on ? e.home.score + '<br>' + e.away.score : ''}</b>${b.ok === undefined ? '<em>' : mark(b)}${esc(b.tip)}, ${sp(b.p)}</em><em class="nx">${esc(b.lg || '')}${b.m ? `, getippt in der ${b.m}. Minute beim ${esc(b.sc)}` : ''}</em></button>`; };
+    const old = tops.slice(1).filter(t => t.L.every(b => b.ok !== undefined));
+    return `<section class="top" style="margin-top:14px"><h3>Meine Top 7, getippt ${esc(new Date(T.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))} Uhr</h3><p class="big${fin && ok >= 6 ? ' ok' : fin ? ' no' : ''}">${fin ? `${ok} von ${n} richtig` : `${ok} richtig, ${bad} falsch, ${wait} offen`}</p><p class="say" style="margin-bottom:0">${fin ? '' : `Chance auf mindestens 6 von 7: ${pc(q6)}. Auf alle 7: ${pc(q7)}.`}</p></section><div class="list">${T.L.map(row).join('')}</div>`
+      + `<button class="go" id="new7" style="margin-top:12px">Neue 7 tippen</button>${old.length ? `<p class="note">Frühere Runden: ${old.slice(0, 10).map(t => cnt(t).join('/')).join(', ')}</p>` : ''}<div class="lg">Alle sicheren Tipps</div>`;
   }
   const mark = b => b.ok === true ? '<em class="sure">✓ ' : b.ok === false ? '<em class="no">✗ ' : '<em class="nx">';
   function bookHtml() {
@@ -323,7 +348,7 @@
 </section>`;
     const bk = book[e.id]; if (bk && (e.done || (live(e) && !bk.m))) H += `<section class="top"><h3>${bk.m ? `Gesagt in der ${bk.m}. Minute beim ${esc(bk.sc)}` : 'Vor dem Spiel gesagt'}</h3><p class="big${bk.ok === true ? ' ok' : bk.ok === false ? ' no' : ''}">${esc(bk.tip)}, ${sp(bk.p)}</p>${bk.ok === true ? '<p class="say ok" style="margin-bottom:0">Richtig</p>' : bk.ok === false ? '<p class="say no" style="margin-bottom:0">Falsch</p>' : bk.ok === null ? '<p class="say" style="margin-bottom:0">Verlängerung, zählt nicht.</p>' : ''}</section>`;
     if (!e.done) { // Mein Tipp: alles Wichtige auf einen Blick
-      const T = tips(e, c), m = safeTip(e, c, .85), s = safeTip(e, c), gn = e.home.score + e.away.score, word = p => p >= .95 ? 'Sehr sicher' : p >= .75 ? 'Ziemlich sicher' : p >= .6 ? 'Wahrscheinlich' : p >= .5 ? 'Knapp' : 'Zu unsicher zum Tippen';
+      const T = tips(e, c), m = safeTip(e, c, .88, strong), s = safeTip(e, c), gn = e.home.score + e.away.score, word = p => p >= .95 ? 'Sehr sicher' : p >= .75 ? 'Ziemlich sicher' : p >= .6 ? 'Wahrscheinlich' : p >= .5 ? 'Knapp' : 'Zu unsicher zum Tippen';
       const O = [2, 1, 3, 0].filter(n => !now || n >= gn).map(n => ({ n, o: G.reduce((a, x) => a + (x.h + x.a > n ? x.p : 0), 0) })), o = !now ? O[0] : O.sort((a, b) => a.n - b.n).find(x => x.n < 3 || x.o >= .5);
       const row = (q, t, p, g) => `<div><span>${q}<small>${word(p)}</small></span><b class="${p >= .95 ? 'ok' : p < .5 ? 'mu' : ''}">${esc(t)}<small>${g ? sp(p) : pc(p)}</small></b></div>`;
       H += `<section class="top"><h3>Haupttipp</h3>${m ? `<p class="big${m.p >= .95 ? ' ok' : ''}">${esc(m.t)}</p><p class="say" style="margin-bottom:0">${sp(m.p)}. Solche Tipps trafen im Test in 9 von 10 Spielen.</p>` : '<p class="big">Lieber nicht tippen</p><p class="say" style="margin-bottom:0">Hier ist gerade nichts sicher genug.</p>'}</section>`;
@@ -379,7 +404,7 @@
         verdicts[e.id] = rate(e, c); if (++n % 4 === 0) list(); await wait(30);
       } catch { }
     }
-    working = false; list();
+    if (!document.hidden && L.length) ready = true; working = false; list();
   }
 
   // ---- Testspiel: spielt einen echten Verlauf ab
@@ -408,7 +433,7 @@
     const m = location.hash.match(/^#m-(\d+|a[a-z0-9]+)$/);
     if (m) show(m[1]); else { open = null; opened++; $('match').hidden = true; $('home').hidden = false; }
   }
-  $('games').onclick = ev => { const b = ev.target.closest('[data-id]'); if (b) location.hash = 'm-' + b.dataset.id; };
+  $('games').onclick = ev => { if (ev.target.id === 'new7') { if (!draw7()) toast('Gerade gibt es keine 7 Spiele, die sicher genug sind.'); list.h = ''; list(); return; } const b = ev.target.closest('[data-id]'); if (b?.dataset.id) location.hash = 'm-' + b.dataset.id; };
   $('body').onclick = ev => { if (ev.target.id === 'again') show('1'); };
   $('back').onclick = () => { location.hash = ''; };
   $('reload').onclick = () => { $('count').textContent = 'Lädt …'; load(true); world(true); };
