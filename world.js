@@ -1,141 +1,92 @@
-// Zweite Quelle: alle Live-Spiele weltweit über API-Football. Der Schlüssel liegt nur im Browser des Nutzers.
+// Zweite Quelle: kleine Ligen weltweit über die freie Schnittstelle von SportScore (ohne Konto, ohne Schlüssel).
+// Spielpläne und Ergebnisse liegen in ligen/, laufende Spiele werden einzeln und schonend abgefragt.
 (function (root) {
-  const API = 'https://v3.football.api-sports.io/';
-  const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { } } };
-  const day = () => new Date().toISOString().slice(0, 10); // das Tageslimit zählt in UTC
-  let S = store.get('tr-af') || {}, busy = false;
-  const save = () => store.set('tr-af', S);
-  async function call(path, key = S.key) {
-    const r = await fetch(API + path, { headers: { 'x-apisports-key': key }, cache: 'no-store', signal: AbortSignal.timeout(20000) }), j = await r.json().catch(() => ({}));
-    const e = j.errors && !Array.isArray(j.errors) ? j.errors : {}, k = Object.keys(e);
-    if (k.length || !r.ok) throw Error(e.access ? 'access' : e.token ? 'key' : e.requests ? 'limit' : e.rateLimit || r.status === 429 ? 'rate' : e.plan ? 'plan' : 'net');
-    return j.response;
-  }
-  const P = { '1H': 1, HT: 1, '2H': 2, ET: 3, BT: 3, P: 5, LIVE: 1 };
-  const LAND = { Egypt: 'Ägypten', Algeria: 'Algerien', 'Saudi-Arabia': 'Saudi-Arabien', 'United-Arab-Emirates': 'Emirate', Iraq: 'Irak', Jordan: 'Jordanien', Zambia: 'Sambia', Tanzania: 'Tansania', Turkey: 'Türkei', Germany: 'Deutschland', Spain: 'Spanien', Italy: 'Italien', France: 'Frankreich', Brazil: 'Brasilien', Argentina: 'Argentinien', Morocco: 'Marokko', Tunisia: 'Tunesien', India: 'Indien', Indonesia: 'Indonesien', Qatar: 'Katar', Greece: 'Griechenland', Netherlands: 'Niederlande', Belgium: 'Belgien', Austria: 'Österreich', Switzerland: 'Schweiz', Poland: 'Polen', Croatia: 'Kroatien', Serbia: 'Serbien', Kenya: 'Kenia', Ethiopia: 'Äthiopien', Israel: 'Israel', Cyprus: 'Zypern', Mexico: 'Mexiko', Colombia: 'Kolumbien', Australia: 'Australien', 'South-Africa': 'Südafrika' };
-  function event(x) {
-    const f = x.fixture, s = f.status, code = s.short, on = ['1H', 'HT', '2H', 'ET', 'BT', 'P', 'LIVE', 'INT', 'SUSP'].includes(code), done = ['FT', 'AET', 'PEN'].includes(code), ev = x.events || [];
-    const team = (t, g) => ({ id: 'a' + t.id, name: t.name, short: t.name, abbr: t.name.slice(0, 3).toUpperCase(), logo: /^https:\/\/media(-\d+)?\.api-sports\.io\/football\/teams\/\d+\.png$/.test(t.logo || '') ? t.logo : null, score: g || 0 });
-    const red = id => new Set(ev.filter(e => e.type === 'Card' && /red card|second yellow/i.test(e.detail) && e.team?.id === id).map(e => e.player?.id ?? e.player?.name)).size;
+  const API = 'https://sportscore.com/api/widget/', MIN = 6e4, KEY = 'tr-w';
+  let S = {}; try { S = JSON.parse(localStorage.getItem(KEY)) || {}; localStorage.removeItem('tr-af'); } catch { }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } };
+  const EV = S.ev ||= {}, tried = {}, H = {}, link = {}; let plan = null, okAt = 0, bad = 0, pause = 0;
+  const LAND = { Egypt: 'Ägypten', Algeria: 'Algerien', 'Saudi Arabia': 'Saudi-Arabien', 'United Arab Emirates': 'Emirate', Iraq: 'Irak', Jordan: 'Jordanien', Zambia: 'Sambia', Tanzania: 'Tansania', Turkey: 'Türkei', Morocco: 'Marokko', Tunisia: 'Tunesien', India: 'Indien', Indonesia: 'Indonesien', Qatar: 'Katar', Greece: 'Griechenland', Cyprus: 'Zypern', Romania: 'Rumänien', Bulgaria: 'Bulgarien', Poland: 'Polen', Croatia: 'Kroatien', Serbia: 'Serbien', Slovenia: 'Slowenien', Slovakia: 'Slowakei', Hungary: 'Ungarn', 'Czech Republic': 'Tschechien', Kenya: 'Kenia', Ethiopia: 'Äthiopien', Rwanda: 'Ruanda', Cameroon: 'Kamerun', 'South Africa': 'Südafrika', 'Democratic Republic of the Congo': 'DR Kongo', Congo: 'Kongo', 'Ivory Coast': 'Elfenbeinküste', Lebanon: 'Libanon', Kazakhstan: 'Kasachstan', Uzbekistan: 'Usbekistan', Georgia: 'Georgien', Armenia: 'Armenien', Azerbaijan: 'Aserbaidschan', Cambodia: 'Kambodscha', Singapore: 'Singapur', Colombia: 'Kolumbien', Bolivia: 'Bolivien', Brazil: 'Brasilien', 'Northern Ireland': 'Nordirland', Albania: 'Albanien', 'Bosnia and Herzegovina': 'Bosnien', 'North Macedonia': 'Nordmazedonien', Moldova: 'Moldau', Jamaica: 'Jamaika', Spain: 'Spanien', Italy: 'Italien', Germany: 'Deutschland' };
+  const name = (c, n) => (c && !n.toLowerCase().includes(c.toLowerCase()) ? (LAND[c] || c) + ': ' : '') + n;
+  const crest = h => /^[0-9a-f]{32}$/.test(h || '') ? `https://img.thesports.com/football/team/${h}.png` : null, hash = u => (String(u || '').match(/\/team\/([0-9a-f]{32})\.png$/) || [])[1] || '';
+  const team = (id, n, h, s) => ({ id, name: n, short: n.replace(/ (FC|SC|CF|AC|FK|Club)$/i, ''), abbr: n.replace(/[^\p{L} ]/gu, '').trim().slice(0, 3).toUpperCase(), logo: crest(h), score: s || 0 });
+
+  // ein Spiel von SportScore -> gleiches Format wie die großen Ligen
+  function event(m, at = Date.now()) {
+    const id = m.id || String(m.url || '').split('/').filter(Boolean).pop(); if (!/^[a-z0-9]{6,24}$/.test(id || '')) return null;
+    const txt = String(m.status_text || ''), on = m.status === 'live', done = m.status === 'finished', mi = String(m.live_minute ?? '').match(/(\d+)(?:\D+(\d+))?/);
+    const ht = /half.?time|^ht$|break|pause/i.test(txt), per = /pen/i.test(txt) ? 5 : /extra|overtime|^et/i.test(txt) ? 3 : /2nd|second/i.test(txt) ? 2 : /1st|first/i.test(txt) || ht ? 1 : mi && +mi[1] > 45 ? 2 : 1;
+    let min = mi ? +mi[1] + (+mi[2] || 0) : per === 2 ? 45 : 0; if (ht) min = 45;
+    const I = m.incidents || [], st = n => (m.stats || []).find(s => s.label === n), side = k => {
+      const v = n => { const s = st(n); return s ? +s[k] : null; }; if (!(m.stats || []).length) return null; const on = v('Shots on Target'), off = v('Shots off Target');
+      return { sot: on, off, n: null, co: v('Corners'), pos: v('Ball Possession'), da: v('Dangerous Attacks'), ye: v('Yellow Cards') || 0, su: I.filter(x => x.is_sub && x.side === k).length };
+    };
+    const red = k => Math.max(+(st('Red Cards')?.[k] || 0), I.filter(x => x.side === k && /red|second yellow/i.test(x.type || '')).length), G = I.filter(x => x.is_goal);
     return {
-      id: 'a' + f.id, af: true, t: f.timestamp * 1000, lid: 'a' + x.league.id, league: (x.league.country && x.league.country !== 'World' ? (LAND[x.league.country] || x.league.country.replace(/-/g, ' ')) + ': ' : '') + x.league.name, slug: null,
-      state: on ? 'in' : done ? 'post' : code === 'NS' || code === 'TBD' ? 'pre' : 'post', name: code === 'HT' ? 'STATUS_HALFTIME' : '', done, clock: String(s.elapsed ?? ''), minute: (s.elapsed || 0) + (s.extra || 0), period: code === 'LIVE' && s.elapsed > 45 ? 2 : P[code] || (s.elapsed > 45 ? 2 : 1),
-      home: team(x.teams.home, x.goals.home), away: team(x.teams.away, x.goals.away), odds: null, redH: red(x.teams.home.id), redA: red(x.teams.away.id), sh: null, sa: null,
-      goals: ev.filter(e => e.type === 'Goal' && !/missed/i.test(e.detail) && !/shootout/i.test(e.comments || '')).map(e => ({ m: e.time.elapsed, min: e.time.elapsed + (e.time.extra ? '+' + e.time.extra : '') + "'", team: 'a' + e.team?.id, who: e.player?.name || '', own: /own/i.test(e.detail) }))
+      id: 'a' + id, af: true, at, t: Date.parse(m.time), lid: 'a' + m.competition_slug, slug: null, league: name(m.country, m.competition),
+      state: on ? 'in' : done ? 'post' : m.status === 'upcoming' ? 'pre' : 'post', done, name: on && ht ? 'STATUS_HALFTIME' : '', clock: String(min), minute: min, period: per,
+      home: team(m.home_slug, m.home, hash(m.home_logo), +m.home_score), away: team(m.away_slug, m.away, hash(m.away_logo), +m.away_score), odds: null, redH: red('home'), redA: red('away'), sh: side('home'), sa: side('away'), xi: !!m.lineups?.confirmed,
+      goals: G.map(g => ({ m: g.time, min: g.time + "'", team: g.side === 'home' ? m.home_slug : m.away_slug, who: g.player || '', own: /own/i.test(g.type || '') }))
     };
   }
-  // Schlüssel prüfen (zählt nicht zum Tageslimit) und merken
-  async function sync(key = S.key) { const r = await call('status', key); return { limit: r?.requests?.limit_day || 100, used: r?.requests?.current || 0, uday: day() }; }
-  async function setKey(key) { const u = await sync(key); S = { key, ev: {}, ...u }; save(); }
-  // ---- Tageslimit: Abfragen zählen und so verteilen, dass sie lange reichen
-  const left = () => S.uday === day() ? S.limit - (S.used || 0) : S.limit || 100, fast = () => S.limit > 1000;
-  // höchstens 6 Abfragen je Minute (erlaubt sind 10), damit der Zugang nicht gesperrt wird
-  const recent = [];
-  async function pace() { if (fast()) return; for (;;) { const n = Date.now(); while (recent.length && n - recent[0] > 61e3) recent.shift(); if (recent.length < 6) { recent.push(n); return; } await new Promise(r => setTimeout(r, 1000)); } }
-  async function ask(path) { if (S.stop && Date.now() < S.stop) throw Error(S.err || 'net'); await pace(); if (S.uday !== day()) { S.uday = day(); S.used = 0; if (S.err === 'limit') S.err = null; } S.used = (S.used || 0) + 1; return call(path); }
-  const slow = () => left() > 40 ? 1 : left() > 15 ? 2 : 4, MIN = 6e4;
-  const gap = k => fast() ? { odds: 2e4, list: 6e4, one: 3e4, today: 18e5, tom: 216e5 }[k] : { odds: 4 * MIN, list: 12 * MIN, one: 5 * MIN, today: 120 * MIN, tom: 480 * MIN }[k] * slow();
-  const due = (k, id, min = gap(k)) => Date.now() - ((S.at ||= {})[k + (id || '')] || 0) >= min, mark = (k, id, t = Date.now()) => { (S.at ||= {})[k + (id || '')] = t; };
-
-  // neue Angaben zu einem Spiel übernehmen; was die neue Quelle nicht kennt, bleibt erhalten
-  function put(e, at) {
-    const o = (S.ev ||= {})[e.id]; if (o && o.at > at) return;
-    // Quelle bleibt in der Nachspielzeit bei 45 oder 90 stehen: eigene Uhr weiterlaufen lassen
-    if (o && o.state === 'in' && e.state === 'in' && o.period === e.period && !e.name && (e.minute === 45 || e.minute === 90)) e.minute = Math.max(e.minute, Math.min(e.minute + 12, o.minute + (at - o.at) / 6e4));
-    S.ev[e.id] = { ...e, at, ...(o ? { sh: e.sh || o.sh, sa: e.sa || o.sa, xi: e.xi || o.xi, goals: e.goals.length ? e.goals : o.goals, redH: Math.max(e.redH, o.redH), redA: Math.max(e.redA, o.redA) } : {}) };
+  function put(e) {
+    const o = EV[e.id]; if (o && o.done && !e.done) return;
+    if (o && o.state === 'in' && e.state === 'in') {
+      // Uhr ruhig weiterlaufen lassen, statt bei jeder Abfrage zu springen
+      const est = o.minute + (e.at - o.at) / MIN; if (o.period === e.period && !e.name && !o.name && (Math.abs(est - e.minute) < 1.3 || ((e.minute === 45 || e.minute === 90) && est > e.minute && est < e.minute + 12))) e.minute = est;
+      e.sh ||= o.sh; e.sa ||= o.sa; if (!e.goals.length && e.home.score + e.away.score) e.goals = o.goals;
+      e.press = o.press;
+    }
+    // gefährliche Angriffe merken: daraus wird der Druck der letzten Minuten
+    if (e.state === 'in' && e.sh?.da != null) { const P = (e.press || []).filter(p => p[0] < e.minute && p[0] > e.minute - 14); P.push([+e.minute.toFixed(1), e.sh.da, e.sa.da]); e.press = P; }
+    EV[e.id] = e;
   }
-  // Schüsse, Torchancen, Ballbesitz eines Teams
-  function stats(x, id) {
-    const l = (x.statistics || []).find(s => s.team?.id === id)?.statistics; if (!l?.length) return null;
-    const v = n => { const y = l.find(q => q.type === n)?.value; return y == null ? null : parseFloat(y); };
-    const r = { n: v('Total Shots'), sot: v('Shots on Goal'), co: v('Corner Kicks'), pos: v('Ball Possession'), xg: v('expected_goals'), box: v('Shots insidebox'), bl: v('Blocked Shots'), ye: v('Yellow Cards') || 0, su: (x.events || []).filter(e => e.type === 'subst' && e.team?.id === id).length };
-    return r.n == null ? null : r;
+  async function get(u) {
+    if (Date.now() < pause) throw Error('pause');
+    const r = await fetch(u, { signal: AbortSignal.timeout(15000) });
+    if (r.status === 429 || r.status === 403) { pause = Date.now() + 10 * MIN; throw Error('pause'); } if (!r.ok) throw Error(r.status); return r.json();
   }
-  function full(x) { const e = event(x), h = x.teams.home.id, a = x.teams.away.id; e.sh = stats(x, h); e.sa = stats(x, a); if (!e.sh || !e.sa) e.sh = e.sa = null; e.xi = (x.lineups || []).filter(l => l.startXI?.length === 11).length === 2; return e; }
 
-  // Eine Abfrage liefert Quote, Spielstand und Uhr fast aller laufenden Spiele
-  const half = { 'First Half': 1, 'Second Half': 2 };
-  function applyOdds(list) {
-    S.odds = {};
-    for (const o of list) {
-      const id = 'a' + o.fixture.id, at = Date.parse(o.update) || Date.now(), e = S.ev?.[id], sc = [o.teams.home.goals, o.teams.away.goals], st = o.fixture.status, sec = String(st.seconds || '').match(/^(\d+):(\d+)$/), m = sec ? +sec[1] + sec[2] / 60 : st.elapsed || 0;
-      if (e && e.state === 'in' && at > e.at) {
-        // der Quoten-Dienst meldet manchmal falsche Stände (0:0): nur ein einzelnes neues Tor übernehmen, alles andere entscheidet die Spielliste
-        const up = sc[0] - e.home.score + sc[1] - e.away.score; if (sc[0] != null && sc[1] != null && up === 1 && sc[0] >= e.home.score && sc[1] >= e.away.score) { e.home.score = sc[0]; e.away.score = sc[1]; }
-        if (half[st.long]) { e.period = half[st.long]; e.name = ''; e.minute = m; e.at = at; e.clock = String(m); } else if (/^half ?time$/i.test(st.long || '')) { e.name = 'STATUS_HALFTIME'; e.period = 1; e.minute = 45; e.at = at; }
-      }
-      if (o.status?.blocked || o.status?.stopped || o.status?.finished) continue;
-      const M = n => (o.odds || []).find(q => q.name === n)?.values.filter(v => !v.suspended) || [], r = M('Fulltime Result'), q = n => +r.find(v => v.value === n)?.odd || 0;
-      if (!(q('Home') > 1 && q('Draw') > 1 && q('Away') > 1)) continue;
-      // Über/Unter auf halbe Linien
-      const T = [...M('Match Goals'), ...M('Over/Under Line')], tot = []; for (const v of T) { const l = +v.handicap, u = T.find(w => w.value === 'Under' && w.handicap === v.handicap); if (v.value === 'Over' && l % 1 === .5 && u && +v.odd > 1 && +u.odd > 1 && !tot.some(t => t[0] === l)) tot.push([l, +v.odd, +u.odd]); }
-      S.odds[id] = { at, m: Math.min(m, 94), sc, o: [q('Home'), q('Draw'), q('Away')], tot: tot.slice(0, 4) };
+  // ---- Spielplan
+  async function init() {
+    try { const p = await (await fetch('ligen/plan.json')).json(); plan = p; } catch { }
+    seed();
+  }
+  function seed() {
+    if (!plan) return; const now = Date.now(), D = new Date(now); D.setHours(0, 0, 0, 0); const a = +D - 3 * 36e5, b = +D + 2 * 864e5;
+    for (const [id, t, l, h, w] of plan.g) { const T = t * MIN; if (T < a || T > b || EV['a' + id]) continue; const L = plan.l[l], x = plan.t[h], y = plan.t[w]; EV['a' + id] = { id: 'a' + id, af: true, at: 0, t: T, lid: 'a' + L[0], slug: null, league: name(L[2], L[1]), state: 'pre', done: false, name: '', clock: '', minute: 0, period: 0, home: team(x[0], x[1], x[2]), away: team(y[0], y[1], y[2]), odds: null, redH: 0, redA: 0, sh: null, sa: null, goals: [] }; }
+    for (const k in EV) if (EV[k].t < a || EV[k].t > b + 864e5) delete EV[k];
+  }
+  // ---- Laufende Spiele: das offene jede Minute, die anderen alle 2 bis 4 Minuten, höchstens 4 Abfragen zugleich
+  let run = 0, listAt = 0, seedAt = Date.now(), win = [];
+  function tick(open, show, force) {
+    const now = Date.now(); if (now < pause) return; if (now - seedAt > 30 * MIN) { seedAt = now; seed(); }
+    win = win.filter(t => now - t < MIN);
+    if (now - listAt > (force ? 45e3 : 5 * MIN)) { listAt = now; win.push(now); get(API + 'matches/?sport=football&limit=50').then(j => { for (const m of j.matches || []) { const e = event(m); if (!e || /U-?(1\d|2[0-3])\b/.test(m.home) || (!EV[e.id] && m.status === 'upcoming')) continue; const o = EV[e.id]; if (o && o.state === 'in' && e.state === 'in' && now - o.at < 9e4) continue; put(e); } okAt = Date.now(); save(); show(); }).catch(() => { }); }
+    const L = Object.values(EV).filter(e => !e.done && e.state !== 'post' && e.t <= now + 3e4 && e.t > now - 165 * MIN && !hidden.has(e.id)), n = L.length, every = n > 40 ? 4 * MIN : n > 20 ? 3 * MIN : 2 * MIN;
+    const due = L.filter(e => now - (tried[e.id] || 0) > (e.id === open ? 55e3 : force ? 45e3 : !e.at ? Math.min(every, 9e4) : every)).sort((a, b) => (b.id === open) - (a.id === open) || (tried[a.id] || 0) - (tried[b.id] || 0));
+    for (const e of due) {
+      if (run >= 4 || win.length >= 40) break; run++; tried[e.id] = now; win.push(now);
+      get(API + 'match/?sport=football&id=' + e.id.slice(1)).then(j => { const x = j.match && event(j.match); if (x) { put(x); okAt = Date.now(); bad = 0; } }).catch(() => { bad++; }).finally(() => { run--; save(); show(); });
     }
   }
-  // Quoten ohne Marge (Potenz-Methode, passt auch bei klaren Favoriten)
-  function fair(o) { const q = o.map(x => 1 / x); let lo = .5, hi = 3; for (let i = 0; i < 30; i++) { const k = (lo + hi) / 2; q.reduce((s, x) => s + x ** k, 0) > 1 ? lo = k : hi = k; } const p = q.map(x => x ** lo), s = p.reduce((a, b) => a + b, 0); return p.map(x => x / s); }
-  // Live-Quoten zu einem laufenden Spiel, nur wenn der Spielstand übereinstimmt. Gilt auch für große Ligen (link).
-  const link = {};
-  function market(e) {
-    const o = S.odds?.[e.af ? e.id : link[e.id]]; if (!o || o.sc[0] !== e.home.score || o.sc[1] !== e.away.score || Date.now() - o.at > 15 * MIN) return null;
-    return o.p ? o : Object.assign(o, { p: fair(o.o), over: o.tot.map(t => [t[0], fair([t[1], t[2]])[0]]) });
-  }
 
-  // holt nur, was fällig ist; true = neue Daten. open = gerade offenes Spiel
-  async function refresh(force, open, show) {
-    if (!S.key || busy || (S.err === 'key' && !force)) return false; if (S.uday === day() && left() <= 0) { S.err = 'limit'; return false; }
-    if (S.stop && Date.now() < S.stop && !(force && S.err === 'access' && Date.now() - (S.tried || 0) > 6e4)) return false;
-    if (S.err === 'access') { S.tried = Date.now(); S.stop = 0; }
-    const now = Date.now(), hour = force ? MIN : 0, o = open && S.ev?.[open], jobs = [];
-    const want = (k, id, min) => due(k, id, force ? Math.min(hour, gap(k)) : min);
-    if (want('list')) jobs.push(['list', '', async () => {
-      const L = (await ask('fixtures?live=all')).map(x => { try { return event(x); } catch { return null; } }).filter(Boolean), ids = new Set(L.map(e => e.id)); L.forEach(e => put(e, now));
-      // nicht mehr dabei: beendet
-      for (const e of Object.values(S.ev || {})) if (e.state === 'in' && !ids.has(e.id)) { if (e.minute >= 80) { e.state = 'post'; e.done = true; e.at = now; S.again = 1; } else delete S.ev[e.id]; }
-      S.ok = Date.now();
-    }]);
-    const liveNow = () => Object.values(S.ev || {}).some(e => e.state === 'in');
-    if (want('odds')) jobs.push(['odds', '', async () => { if (liveNow()) { applyOdds(await ask('odds/live')); S.ok = Date.now(); } }]);
-    if (o?.state === 'in' && want('one', open)) jobs.push(['one', open, async () => { const x = (await ask('fixtures?id=' + open.slice(1)))[0]; if (x) put(full(x), Date.now()); }]);
-    // Spielplan zuletzt, damit die Live-Spiele sofort erscheinen
-    for (const [k, d] of [['today', 0], ['tom', 1]]) if (due(k) || (k === 'today' && S.again && due(k, '', 20 * MIN) && left() > 40)) jobs.push([k, '', async () => {
-      const dt = new Date(now + d * 864e5).toISOString().slice(0, 10), L = await ask('fixtures?date=' + dt); if (!d) S.again = 0;
-      for (const x of L) try { const e = event(x); if (e.state !== 'in' && S.ev?.[e.id]?.state !== 'in' || e.state === 'post') put(e, now); } catch { }
-    }]);
-    if (!jobs.length) return false; busy = true; let any = false;
-    for (const [k, id, f] of jobs) {
-      try { mark(k, id); await f(); any = true; S.err = null; if (jobs.length > 1) show?.(); }
-      catch (x) { const m = x.message; S.err = ['key', 'limit', 'rate', 'access'].includes(m) ? m : m === 'plan' ? S.err : 'net'; if (m === 'limit') { S.uday = day(); S.used = S.limit; } if (m === 'rate') S.stop = Date.now() + 2 * MIN; if (m === 'access') { S.stop = Date.now() + 360 * MIN; S.tried = Date.now(); } if (m === 'net') mark(k, id, Date.now() - gap(k) + 45e3); any = true; if (m !== 'net' && m !== 'plan') break; }
-    }
-    for (const e of Object.values(S.ev || {})) if (e.t < now - 1296e5) delete S.ev[e.id];
-    for (const k in S.at) if (S.at[k] < now - 864e5) delete S.at[k];
-    busy = false; save(); return any;
+  // ---- Ergebnisse der Liga für die Systeme; die beiden Teams werden beim Öffnen frisch nachgeladen
+  async function history(e, fresh) {
+    const l = e.lid.slice(1), h = H[l] ||= { matches: [], goals: [], names: {}, ids: new Set(), teams: {} };
+    if (!h.loaded) { h.loaded = (async () => { try { const j = await (await fetch('ligen/' + encodeURIComponent(l) + '.json')).json(); for (const [t, a, b, x, y] of j.m) add(h, t * MIN, j.t[a], j.t[b], x, y); } catch { } })(); } await h.loaded;
+    if (fresh) await Promise.all([e.home.id, e.away.id].map(async s => {
+      if (Date.now() - (h.teams[s] || 0) < 180 * MIN) return; h.teams[s] = Date.now();
+      try { const j = await get(API + 'team/?sport=football&slug=' + encodeURIComponent(s)); for (const m of j.matches || []) { if (m.status === 'finished' && m.competition_slug === l) add(h, Date.parse(m.time), m.home_slug, m.away_slug, +m.home_score, +m.away_score); else if (m.status === 'upcoming') { const x = event(m); if (x && !EV[x.id] && x.t < Date.now() + 2 * 864e5) { x.at = 0; EV[x.id] = x; } } } } catch { h.teams[s] = Date.now() - 170 * MIN; }
+    }));
+    return h;
   }
-  // Saisontore, Form und Quote vor dem Spiel. Höchstens zwei Abfragen je geöffnetem Spiel.
-  async function strength(id) {
-    const e = S.ev?.[id], c = S.str ||= {}, r = c[id] || {}; if (!e || !S.key || left() <= 0 || (S.stop && Date.now() < S.stop)) return;
-    if (!r.done) try {
-      const x = (await ask('predictions?fixture=' + id.slice(1)))[0]; r.done = 1;
-      const T = [x.teams.home, x.teams.away], P = (f, g, n, base, k) => ((parseFloat(f) || 0) * n + base * k) / (n + k) / base * 1, L = T.map(t => t.league), pl = (i, s) => L[i]?.fixtures?.played?.[s] || 0, av = (i, k, s) => L[i]?.goals?.[k]?.average?.[s];
-      const n = Math.min(pl(0, 'total'), pl(1, 'total'));
-      if (n) {
-        // Heim-/Auswärtsspiele und alle Spiele zusammen, damit wenige Spiele nicht zu viel zählen
-        const v = (i, k, s, b) => .5 * P(av(i, k, s), 0, pl(i, s), b, 5) + .5 * P(av(i, k, 'total'), 0, pl(i, 'total'), 1.3, 5);
-        r.n = n; r.s = [1.45 * v(0, 'for', 'home', 1.45) * v(1, 'against', 'away', 1.45), 1.15 * v(1, 'for', 'away', 1.15) * v(0, 'against', 'home', 1.15)];
-      }
-      const F = T.map(t => t.last_5); if (F.every(f => f?.played >= 3)) { const w = (i, k) => P(F[i].goals[k].average, 0, F[i].played, 1.3, 4); r.f = [1.45 * w(0, 'for') * w(1, 'against'), 1.15 * w(1, 'for') * w(0, 'against')]; }
-    } catch (x) { if (x.message === 'plan' || x instanceof TypeError) r.done = 1; }
-    if (e.state === 'pre' && Date.now() - (r.oat || 0) > 36e5) try {
-      r.oat = Date.now(); const B = (await ask('odds?fixture=' + id.slice(1)))[0]?.bookmakers || [], A = [], U = [];
-      for (const b of B) { const g = n => b.bets.find(q => q.name === n)?.values || [], q = (l, n) => +l.find(v => v.value === n)?.odd || 0, w = g('Match Winner'), t = g('Goals Over/Under'), y = ['Home', 'Draw', 'Away'].map(n => q(w, n)); if (y.every(z => z > 1)) A.push(fair(y)); const ov = q(t, 'Over 2.5'), un = q(t, 'Under 2.5'); if (ov > 1 && un > 1) U.push(fair([ov, un])[0]); }
-      if (A.length) { const m = i => A.reduce((s, y) => s + y[i], 0) / A.length, o25 = U.length ? U.reduce((a, b) => a + b, 0) / U.length : .5; r.odds = { home: 1 / m(0), draw: 1 / m(1), away: 1 / m(2), total: 2.65 + (o25 - .5) * 3.2 }; }
-    } catch (x) { if (x.message === 'net') r.oat = 0; }
-    c[id] = r; const k = Object.keys(c); if (k.length > 120) delete c[k[0]]; save();
-  }
+  function add(h, t, a, b, x, y) { const k = Math.round(t / 864e5) + a + b; if (h.ids.has(k) || !(x >= 0 && y >= 0)) return; h.ids.add(k); h.matches.push({ t, h: a, a: b, hg: x, ag: y }); h.matches.sort((p, q) => p.t - q.t); }
+  // Druck: Anteil an den gefährlichen Angriffen der letzten Minuten, -1 (nur auswärts) bis 1 (nur heim)
+  function press(e) { const P = e.press; if (!P || P.length < 2) return null; const a = P[0], b = P[P.length - 1], x = b[1] - a[1], y = b[2] - a[2]; return b[0] - a[0] >= 4 && x + y >= 5 ? (x - y) / (x + y) : null; }
+
   // Spiele, die ESPN schon genauer liefert, nicht doppelt zeigen
   const words = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !['club', 'the', 'united', 'city', 'sporting', 'real'].includes(w));
-  const same = (a, b) => { const A = words(a.name), B = words(b.name); return A.some(w => B.includes(w)); };
-  const extra = espn => S.key ? Object.values(S.ev || {}).filter(e => e.state === 'in' ? Date.now() - e.at < 40 * MIN : e.state !== 'pre' || e.t > Date.now() - 6e5).filter(e => { const x = espn.find(x => Math.abs(x.t - e.t) < 12e5 && same(x.home, e.home) && same(x.away, e.away)); if (x) link[x.id] = e.id; return !x; }) : [];
-  root.World = { event, full, setKey, refresh, strength, extra, market, fair, forget() { S = {}; store.set('tr-af', null); }, info: () => ({ on: !!S.key, err: S.err, ok: S.ok, fast: fast(), left: Math.max(0, left()) }), known: id => S.str?.[id] || null, sync: () => S.key && !(S.stop && Date.now() < S.stop) && sync().then(u => { Object.assign(S, u); save(); }).catch(() => { }) };
-  if (S.key && !S.ev) { S = { key: S.key, limit: S.limit, ev: {} }; save(); }
+  const same = (a, b) => { const A = words(a.name), B = words(b.name); return A.some(w => B.includes(w)); }, hidden = new Set();
+  const extra = espn => { hidden.clear(); const now = Date.now(); return Object.values(EV).filter(e => { if (espn.some(x => Math.abs(x.t - e.t) < 12e5 && same(x.home, e.home) && same(x.away, e.away))) { hidden.add(e.id); return false; } return e.state === 'in' ? now - e.at < 25 * MIN : e.state !== 'pre' || e.t > now - 6 * MIN; }); };
+  root.World = { init, event, put, tick, history, extra, press, info: () => ({ ok: okAt, bad: bad > 5 || Date.now() < pause, plan: !!plan }) };
 })(typeof window !== 'undefined' ? window : globalThis);
