@@ -16,7 +16,7 @@ header{display:flex;align-items:center;gap:12px;min-height:56px}h1{font-size:28p
 h2,h3,p{margin:0}h3{font-size:15px;font-weight:600;color:var(--mut);margin-bottom:10px}
 .pill{font-size:15px;color:var(--mut);white-space:nowrap}.dot::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:7px}#mstate{display:none}
 .round{width:44px;height:44px;border:0;border-radius:50%;background:var(--card);font-size:20px;flex:none}
-nav{display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);border-radius:12px;padding:3px;margin:6px 0 12px}nav button{min-height:44px;border:0;border-radius:10px;background:none;color:var(--mut);font-weight:500}nav [aria-pressed=true]{background:#2a2f37;color:var(--ink)}
+nav{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-radius:12px;padding:3px;margin:6px 0 12px}nav button{min-height:44px;border:0;border-radius:10px;background:none;color:var(--mut);font-weight:500}nav [aria-pressed=true]{background:#2a2f37;color:var(--ink)}
 input{width:100%;min-height:46px;border-radius:12px;border:0;background:var(--card);padding:0 16px}input::placeholder{color:var(--mut)}
 .lg{font-size:15px;font-weight:600;color:var(--mut);margin:26px 0 10px}.list{background:var(--card);border-radius:16px;overflow:hidden}
 .m{display:grid;grid-template-columns:52px 1fr auto;gap:4px 12px;align-items:center;width:100%;padding:14px 16px;border:0;background:none;text-align:left}.m+.m{border-top:1px solid var(--line)}.m:active{background:#1d2127}
@@ -50,7 +50,7 @@ details{background:var(--card);border-radius:18px;padding:0 20px}summary{min-hei
 <div id="toast" role="status" hidden></div>
 <main id="home">
 <header><h1>Tor Radar</h1><span class="pill" id="count"></span><button class="round" id="reload" aria-label="Neu laden">↻</button></header>
-<nav><button id="t-live">Live</button><button id="t-today">Heute</button><button id="t-tom">Morgen</button></nav>
+<nav><button id="t-live">Live</button><button id="t-today">Heute</button><button id="t-tom">Morgen</button><button id="t-safe">95 %</button></nav>
 <input id="search" type="search" placeholder="Team oder Liga suchen" aria-label="Team oder Liga suchen">
 <p id="stale" hidden style="margin-top:14px"></p>
 <div id="games"><p class="empty">Spiele werden geladen …</p></div>

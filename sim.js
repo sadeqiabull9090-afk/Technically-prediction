@@ -56,5 +56,14 @@
     if (p.draw >= .72) return { kind: 'draw', k: 'draw', p: p.draw };
     const e = p.home - p.away, k = e > 0 ? 'home' : 'away'; return Math.abs(e) >= .25 ? { kind: 'strong', k, p: p[k] } : Math.abs(e) >= .1 ? { kind: 'edge', k, p: p[k] } : { kind: 'open', k: null, p: Math.max(p.home, p.draw, p.away), any };
   }
-  root.Sim = { N, FN, clock, feats, table, run, grid, mean, push, fit, verdict };
+  // Sicherer Tipp: nur wenn die Rechnung mindestens 95 % ergibt. Aussagen zum Sieger zuerst, dann Tore; darin die gewagteste.
+  const SAFE = .95;
+  function safe(G, sc = [0, 0]) {
+    const n = sc[0] + sc[1], L = [], add = (g, k, f, x) => { let p = 0; for (const c of G) if (f(c.h, c.a)) p += c.p; if (p >= SAFE) L.push({ g, k, x, p: Math.min(1, p) }); };
+    add(0, 'home', (h, a) => h > a); add(0, 'away', (h, a) => h < a); add(1, 'nota', (h, a) => h >= a); add(1, 'noth', (h, a) => h <= a);
+    if (!sc[0]) add(2, 'hs', h => h > 0); if (!sc[1]) add(2, 'as', (h, a) => a > 0);
+    for (let l = n; l < n + 6; l++) { const g = l === 0 || (l >= 5 && !n) ? 4 : 3; add(g, 'over', (h, a) => h + a > l, l); add(g, 'under', (h, a) => h + a <= l, l); }
+    return L.sort((a, b) => a.g - b.g || a.p - b.p);
+  }
+  root.Sim = { safe, N, FN, clock, feats, table, run, grid, mean, push, fit, verdict };
 })(typeof module !== 'undefined' ? module.exports : window);
