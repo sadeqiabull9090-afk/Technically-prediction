@@ -33,7 +33,7 @@
     const matches = [], goals = [], names = {};
     for (const raw of events) {
       const e = event(raw); if (!e || !e.done || /AWARDED|FORFEIT|CANCEL|ABANDON/.test(e.name)) continue;
-      matches.push({ t: e.t, h: e.home.id, a: e.away.id, hg: e.home.score, ag: e.away.score, g: e.goals.map(g => [g.m, g.team === e.home.id ? 0 : 1]) });
+      matches.push({ ...(e.sh?.sot != null && e.sa?.sot != null ? { s: [e.sh.n, e.sa.n, e.sh.sot, e.sa.sot] } : {}), t: e.t, h: e.home.id, a: e.away.id, hg: e.home.score, ag: e.away.score, g: e.goals.map(g => [g.m, g.team === e.home.id ? 0 : 1]) });
       names[e.home.id] = e.home.short; names[e.away.id] = e.away.short;
       for (const d of raw.competitions[0].details || []) {
         const p = d.athletesInvolved?.[0];

@@ -103,7 +103,7 @@
   }
   async function show(id) {
     open = id; opened++; quote = { k: 'home', v: '' }; $('home').hidden = true; $('match').hidden = false; scrollTo(0, 0);
-    $('body').innerHTML = '<p class="note">10 Systeme rechnen …</p>'; $('lname').textContent = '';
+    $('body').innerHTML = '<p class="note">20 Systeme rechnen …</p>'; $('lname').textContent = '';
     if (isDemo(id)) try { await startDemo(); } catch { $('body').innerHTML = '<div class="warn">Das Testspiel ließ sich nicht laden.</div>'; return; }
     if (open === id) await detail(true);
   }
@@ -206,8 +206,13 @@
       + cell(`${now ? 'Nächstes' : 'Erstes'} Tor: ${e.home.short}`, pc(s0.nextHome)) + cell(`${now ? 'Nächstes' : 'Erstes'} Tor: ${e.away.short}`, pc(s0.nextAway))
       + (now && goals > 2 ? '' : cell('Über 2,5 Tore', pc(r.over25))) + (now && e.home.score && e.away.score ? '' : cell('Beide treffen', pc(r.btts))) + '</div>';
 
+    const pct = (l, cls = '') => l.map(x => `<div class="r ${cls}"><span>${esc(x.t)}</span><div class="bar"><i style="width:${x.p * 100}%"></i></div><b>${pc(x.p)}</b></div>`).join('');
+    const G = now ? Engine.grid(now.lh, now.la, e.home.score, e.away.score) : Engine.grid(pre.lh, pre.la, 0, 0, -0.06), safe = Engine.safest(G, e.home.short, e.away.short, now ? e.home.score : 0, now ? e.away.score : 0);
+    if (safe.length) H += `<h2>Das passiert am ehesten</h2><div class="box">${pct(safe, 'w')}</div>`;
+    const gr = Engine.groups(G, e.home.short, e.away.short).sort((a, b) => b.p - a.p);
+    H += `<h2>Wie endet es?</h2><div class="box">${pct(gr, 'w')}</div><p class="note">Zusammen 100 %.</p>`;
     const mx = Math.max(...r.totals), f3 = r.scores.slice(0, 3).reduce((a, s) => a + s.p, 0);
-    H += `<h2>Wie geht es aus?</h2><div class="box">${r.scores.map(s => `<div class="r"><span>${s.h} : ${s.a}</span><div class="bar"><i style="width:${s.p / r.scores[0].p * 100}%"></i></div><b>${pc(s.p)}</b></div>`).join('')}</div><p class="note">Einer der ersten drei Endstände kommt mit ${pc(f3)} Wahrscheinlichkeit.</p>`;
+    H += `<h2>Genaues Ergebnis</h2><div class="box">${r.scores.map(s => `<div class="r"><span>${s.h} : ${s.a}</span><div class="bar"><i style="width:${s.p / r.scores[0].p * 100}%"></i></div><b>${pc(s.p)}</b></div>`).join('')}<div class="r"><span>Anderes</span><div></div><b>${pc(Math.max(0, 1 - r.scores.reduce((a, s) => a + s.p, 0)))}</b></div></div><p class="note">Mit ${pc(f3)} ist es einer der ersten drei Endstände. ${now ? '' : 'Vor dem Anpfiff hat ein genaues Ergebnis fast nie mehr als 15 %, weil so viele möglich sind.'}</p>`;
     H += `<h2>Tore im ganzen Spiel</h2><div class="box"><div class="tot">${r.totals.map((p, i) => `<div>${pc(p)}<i style="height:${p / mx * 68}%"></i><small>${i < 5 ? i : '5+'}</small></div>`).join('')}</div></div>`;
     if (!now || (e.period === 1 && !pause(e))) {
       const rem = now ? Engine.left(c.m) : 1, q = Math.max(0, (rem - Engine.left(44.9)) / rem), hz = Engine.summary(Engine.grid(Math.max(.001, (now || pre).lh * q), Math.max(.001, (now || pre).la * q), now ? e.home.score : 0, now ? e.away.score : 0));
@@ -220,7 +225,7 @@
       H += `<h2>Das Spiel bisher</h2><div class="box">${l('Torchancen (xG)', 'xg', 1)}${l('Schüsse', 'n')}${l('Schüsse aufs Tor', 'sot')}${l('Ecken', 'co')}${l('Ballbesitz in %', 'pos')}</div>`;
     }
     const kk = on.filter(s => top(s) === k).length;
-    H += `<h2>${now ? '10 Analyse-Wege, live' : '10 Systeme'}</h2><p class="note">${kk} von ${on.length} aktiven ${now ? 'Wegen' : 'Systemen'} sagen: ${esc(label(e, k))}.</p><div class="box">${sys.map(s => s.off ? `<div class="r s"><span>${esc(s.name)}</span><small style="grid-column:2/-1;text-align:right">${s.name === 'Rote Karten' ? 'keine im Spiel' : 'keine Daten'}</small></div>` : `<div class="r s"><span>${esc(s.name)}</span>${tri(s)}<b>${s.score.h}:${s.score.a}</b><b>${esc({ home: e.home.abbr, draw: 'Remis', away: e.away.abbr }[top(s)])} ${pc(s[top(s)])}</b></div>`).join('')}</div>`;
+    H += `<h2>${now ? '20 Analyse-Wege, live' : '20 Systeme'}</h2><p class="note">${kk} von ${on.length} aktiven ${now ? 'Wegen' : 'Systemen'} sagen: ${esc(label(e, k))}.</p><div class="box">${sys.map(s => s.off ? `<div class="r s"><span>${esc(s.name)}</span><small style="grid-column:2/-1;text-align:right">${s.name === 'Rote Karten' ? 'keine im Spiel' : 'keine Daten'}</small></div>` : `<div class="r s"><span>${esc(s.name)}</span>${tri(s)}<b>${s.score.h}:${s.score.a}</b><b>${esc({ home: e.home.abbr, draw: 'Remis', away: e.away.abbr }[top(s)])} ${pc(s[top(s)])}</b></div>`).join('')}</div>`;
 
     const L = (logs[e.id] || []).slice(-10).reverse();
     if (L.length && (live(e) || e.done)) H += `<h2>So hat sich die Prognose geändert</h2><div class="box">${L.map(x => `<div class="r v"><span>${esc(x.at)} beim Stand ${esc(x.sc)}<small>${x.why ? esc(x.why) + ', ' : ''}Tipp ${esc(x.s)}</small></span><b>${pc(x.p)}</b><b>${esc({ home: e.home.abbr, draw: 'Remis', away: e.away.abbr }[x.k])}</b></div>`).join('')}</div>`;
@@ -246,7 +251,7 @@
     }
   }
 
-  // ---- Knopf: frische Daten holen, die 10 Wege nacheinander zeigen, Ergebnis eintragen
+  // ---- Knopf: frische Daten holen, die 20 Wege nacheinander zeigen, Ergebnis eintragen
   async function analyse() {
     const run = opened, b = $('go'); b.disabled = true; b.textContent = 'Neueste Daten werden geladen …';
     if (!isDemo(open) && !snap) { await load(); await detail(false, true); }
@@ -254,10 +259,10 @@
     let h; try { h = await league(e); } catch { h = { matches: [], goals: [], names: {} }; }
     if (e.done || off(e)) return render(e, h);
     const c = compute(e, h), S = (c.now ? c.now.ways : c.pre.systems);
-    b.textContent = '10 Wege rechnen …'; const box = $('steps'); box.innerHTML = '<div class="box steps"></div>';
-    for (const s of S) {
+    b.textContent = '20 Schritte laufen …'; const box = $('steps'); box.innerHTML = '<div class="box steps"></div>';
+    let i = 0; for (const s of S) {
       if (run !== opened) return;
-      box.firstChild.insertAdjacentHTML('beforeend', `<div class="r"><span>${esc(s.name)}</span><b>${s.off ? '–' : esc(label(e, top(s))) + ' ' + pc(s[top(s)])}</b></div>`); await wait(130);
+      box.firstChild.insertAdjacentHTML('beforeend', `<div class="r"><span>${++i}. ${esc(s.name)}</span><b>${s.off ? '–' : esc(label(e, top(s))) + ' ' + pc(s[top(s)])}</b></div>`); await wait(110);
     }
     await wait(700); if (run !== opened) return;
     box.innerHTML = ''; b.disabled = false; b.textContent = c.now ? 'Neu analysieren' : 'Jetzt analysieren';

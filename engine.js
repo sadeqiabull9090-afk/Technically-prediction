@@ -1,12 +1,13 @@
-// Prognose-Engine: 10 Systeme -> erwartete Tore -> Wahrscheinlichkeiten.
+// Prognose-Engine: 20 Systeme -> erwartete Tore -> Wahrscheinlichkeiten.
 // Match: {t: ms, h: id, a: id, hg, ag}. Nur Spiele VOR dem Anpfiff werden benutzt.
 (function (root) {
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const DAY = 864e5, MAXG = 10;
   const NAMES = ['Liga-Schnitt', 'Saisonstärke', 'Heim/Auswärts', 'Form (5 Spiele)', 'Formkurve',
-    'Elo-Wertung', 'Punkteschnitt', 'Direkte Duelle', 'Gegner-bereinigt', 'Buchmacher-Quote'];
-  // Die Quote zählt am meisten: im Test an 443 Spielen war sie das beste Einzelsystem
-  const WEIGHTS = [0.6, 1.5, 1, 0.5, 1, 1.5, 1, 0.3, 2, 25];
+    'Elo-Wertung', 'Punkteschnitt', 'Direkte Duelle', 'Gegner-bereinigt', 'Buchmacher-Quote',
+    'Schüsse aufs Tor', 'Alle Schüsse', 'Tordifferenz-Wertung', 'Erholung', 'Gemeinsame Gegner', 'Heimstärke', 'Aktuelle Saison', 'Ähnlich starke Gegner', 'Gegner-bereinigte Form', 'Erste Halbzeit'];
+  // Geeicht an 1.181 Spielen (Januar bis 14.10.2026), geprüft an 460 späteren. Kleine Werte: zählen kaum mit, weil sie im Test nichts verbessert haben
+  const WEIGHTS = [0.05, 1.25, 0.05, 0.05, 0.05, 1.5, 0.05, 0.05, 0.05, 80, 3.9, 1.8, 1, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 1];
 
   // Verhältnis zum Schnitt, bei wenigen Spielen Richtung 1 gezogen
   const ratio = (sum, n, avg, k) => (sum + k * avg) / ((n + k) * avg);
@@ -91,20 +92,49 @@
       out.push([H * ratio(f, duel.length, H, 6), A * ratio(c, duel.length, A, 6)]);
     } else out.push(null);
 
-    // Angriff/Abwehr iterativ um die Stärke der Gegner bereinigt
-    let at = {}, df = {}; const W = M.map(m => Math.exp(-(t - m.t) / DAY / 200));
-    for (const m of M) at[m.h] = at[m.a] = df[m.h] = df[m.a] = 1;
-    for (let it = 0; it < 12; it++) {
-      const f = {}, ef = {}, c = {}, ec = {}; for (const k in at) f[k] = ef[k] = c[k] = ec[k] = 5;
-      M.forEach((m, i) => {
-        const w = W[i];
-        f[m.h] += w * m.hg; ef[m.h] += w * H * df[m.a]; f[m.a] += w * m.ag; ef[m.a] += w * A * df[m.h];
-        c[m.h] += w * m.ag; ec[m.h] += w * A * at[m.a]; c[m.a] += w * m.hg; ec[m.a] += w * H * at[m.h];
-      });
-      for (const k in at) { at[k] = f[k] / ef[k]; df[k] = c[k] / ec[k]; }
-    }
-    out.push([H * (at[home] ?? 1) * (df[away] ?? 1), A * (at[away] ?? 1) * (df[home] ?? 1)]);
+    // Angriff/Abwehr iterativ um die Stärke der Gegner bereinigt; hl = Tage, k = Dämpfung
+    const adjust = (hl, k) => {
+      const at = {}, df = {}, W = M.map(m => Math.exp(-(t - m.t) / DAY / hl));
+      for (const m of M) at[m.h] = at[m.a] = df[m.h] = df[m.a] = 1;
+      for (let it = 0; it < 12; it++) {
+        const f = {}, ef = {}, c = {}, ec = {}; for (const id in at) f[id] = ef[id] = c[id] = ec[id] = k;
+        M.forEach((m, i) => {
+          const w = W[i];
+          f[m.h] += w * m.hg; ef[m.h] += w * H * df[m.a]; f[m.a] += w * m.ag; ef[m.a] += w * A * df[m.h];
+          c[m.h] += w * m.ag; ec[m.h] += w * A * at[m.a]; c[m.a] += w * m.hg; ec[m.a] += w * H * at[m.h];
+        });
+        for (const id in at) { at[id] = f[id] / ef[id]; df[id] = c[id] / ec[id]; }
+      }
+      return [H * (at[home] ?? 1) * (df[away] ?? 1), A * (at[away] ?? 1) * (df[home] ?? 1)];
+    };
+    const adj = adjust(200, 5); out.push(adj);
     out.push(odds && odds.home > 1 && odds.draw > 1 && odds.away > 1 ? fromOdds(odds, odds.total || H + A) : null);
+
+    // Stärke aus Schüssen statt Toren: weniger Zufall als das Endergebnis
+    const S = M.filter(m => m.s), shot = (i, k) => {
+      if (S.length < 40) return null; let x = 0, y = 0; for (const m of S) { x += m.s[i]; y += m.s[i + 1]; } x /= S.length; y /= S.length;
+      const q = id => { let f = k, ef = k, c = k, ec = k; for (const m of S) { const w = Math.exp(-(t - m.t) / DAY / 200) / ((x + y) / 2); if (m.h === id) { f += w * m.s[i]; ef += w * x; c += w * m.s[i + 1]; ec += w * y; } else if (m.a === id) { f += w * m.s[i + 1]; ef += w * y; c += w * m.s[i]; ec += w * x; } } return [f / ef, c / ec]; };
+      return mix(q(home), q(away));
+    };
+    out.push(shot(2, 2), shot(0, 2));
+    const P = {}, g0 = id => P[id] ?? 0;
+    for (const m of M) { const d = (clamp(m.hg - m.ag, -3, 3) - (g0(m.h) - g0(m.a) + H - A)) * 0.06; P[m.h] = g0(m.h) + d; P[m.a] = g0(m.a) - d; }
+    out.push(tilt((g0(home) - g0(away)) / (2 * avg)));
+    const rest = g => g.length ? clamp((t - g[g.length - 1].t) / DAY, 2, 8) : 8;
+    out.push([adj[0] * Math.exp((rest(gh) - rest(ga)) * 0.015), adj[1] * Math.exp((rest(ga) - rest(gh)) * 0.015)]);
+    const vs = id => { const r = {}; for (const m of M) if (m.h === id) (r[m.a] ||= []).push(m.hg - m.ag - H + A); else if (m.a === id) (r[m.h] ||= []).push(m.ag - m.hg + H - A); return r; };
+    const vh = vs(home), va = vs(away), mean = l => l.reduce((p, q) => p + q, 0) / l.length, com = Object.keys(vh).filter(k => va[k]);
+    out.push(com.length >= 4 ? tilt(com.reduce((p, k) => p + clamp(mean(vh[k]) - mean(va[k]), -3, 3), 0) / (com.length + 6) / (2 * avg)) : null);
+    // eigener Heimvorteil der Teams gegenüber dem Liga-Schnitt
+    const ha = g => { const x = g.filter(m => m.home), y = g.filter(m => !m.home); return (x.reduce((p, m) => p + m.f - m.g, 0) - y.reduce((p, m) => p + m.f - m.g, 0) - (x.length + y.length) * (H - A)) / (x.length + y.length + 20); };
+    const hx = (ha(gh) + ha(ga)) / 2 / (2 * avg); out.push([adj[0] * Math.exp(hx), adj[1] * Math.exp(-hx)]);
+    const rec = m => m.t > t - 150 * DAY; out.push(mix(str(gh.filter(rec), () => 1, 5), str(ga.filter(rec), () => 1, 5)));
+    const near = (id, opp) => { const x = e(opp); return M.filter(m => (m.h === id && Math.abs(e(m.a) - x) < 70) || (m.a === id && Math.abs(e(m.h) - x) < 70)).map(m => m.h === id ? { f: m.hg, g: m.ag, home: 1 } : { f: m.ag, g: m.hg, home: 0 }); };
+    const nh = near(home, away), na = near(away, home); out.push(nh.length > 3 && na.length > 3 ? mix(str(nh, () => 1, 6), str(na, () => 1, 6)) : null);
+    out.push(adjust(60, 4));
+    // Tore der ersten Halbzeit: da verfälschen Aufholjagden und müde Beine weniger
+    const F = M.filter(m => m.g && m.g.length === m.hg + m.ag), fh = id => { let f = 3, ef = 3, c = 3, ec = 3; for (const m of F) if (m.h === id || m.a === id) { const s = m.h === id ? 0 : 1; for (const [mi, z] of m.g) if (mi <= 45) z === s ? f++ : c++; ef += 0.44 * (s ? A : H); ec += 0.44 * (s ? H : A); } return [f / ef, c / ec]; };
+    out.push(F.length > 40 ? mix(fh(home), fh(away)) : null);
 
     let L = 0, K = 0, w = 0;
     const systems = out.map((x, i) => {
@@ -133,14 +163,14 @@
     return 1 / (1 + Math.exp(-(WX[0] + WX[1] * d / 10 + WX[2] * a + (s.head ? WX[3] : 0))));
   }
   const LIVE = ['Stärke + Restzeit', 'Buchmacher + Restzeit', 'Mix vom Anpfiff', 'Torchancen (xG)', 'Schüsse aufs Tor', 'Alle Schüsse', 'Druck letzte 15 Min.', 'Ecken', 'Rote Karten', 'Ähnliche Spiele'];
-  // geeicht an Spielen vom 1.10. bis 30.11.2026
-  const C = { xg: 0.103, sot: 0.094, n: 0.084, l15: 0.054, co: 0.027, red: 0.386 };
+  // geeicht an 1.181 Spielen bis 14.10.2026, geprüft an 460 späteren
+  const C = { xg: 0.045, sot: 0.02, n: 0.071, l15: 0.057, co: 0.022, red: 0.3 };
   const lr = (o, e, k) => Math.log((o + k) / (e + k));
 
   // s: {minute, h, a, redH, redA, sh, sa, like}; sh/sa = {xg, n, sot, l15, co}, Felder dürfen fehlen
   // like = [ToreHeim, ToreAuswärts, Anzahl] im Rest ähnlicher Spiele
   function live(pre, s) {
-    const rem = left(s.minute), done = 1 - rem, B = pre.systems[9], own = pre.systems.filter((x, i) => !x.off && i < 9);
+    const rem = left(s.minute), done = 1 - rem, B = pre.systems[9], own = pre.systems.filter((x, i) => !x.off && i !== 9);
     const gm = k => Math.exp(own.reduce((a, x) => a + Math.log(x[k]), 0) / own.length);
     const R = C.red * ((s.redA || 0) - (s.redH || 0));
     const feat = {
@@ -157,16 +187,39 @@
       const r = summary(grid(x[0], x[1], s.h, s.a));
       return { name: LIVE[i], home: r.home, draw: r.draw, away: r.away, score: r.scores[0] };
     });
-    // Gesamt: bestes gemeinsames Modell im Test = Stärke + Restzeit + Torchancen + Rote Karten
-    const m = by('xg') || by('n') || base, lh = m[0] * Math.exp(R), la = m[1] * Math.exp(-R), T = lh + la;
+    // Weg 11-20: die übrigen Vor-Spiel-Systeme mit Restzeit und Roten Karten
+    for (const x of pre.systems.slice(10)) {
+      if (x.off) { ways.push({ name: x.name, off: true }); continue; }
+      const r = summary(grid(x.lh * rem * Math.exp(R), x.la * rem * Math.exp(-R), s.h, s.a)); ways.push({ name: x.name + ' (Saison)', home: r.home, draw: r.draw, away: r.away, score: r.scores[0] });
+    }
+    // Gesamt: bestes gemeinsames Modell im Test = Stärke + Restzeit + Schüsse + Rote Karten
+    const m = by('n') || base, lh = m[0] * Math.exp(R), la = m[1] * Math.exp(-R), T = lh + la;
     const share = min => rem > 0 ? (rem - left(s.minute + min)) / rem : 0;
     const n = 1 - Math.exp(-T);
     return { lh, la, ways, goal10: 1 - Math.exp(-T * share(10)), goalAny: n, nextHome: T ? lh / T * n : 0, nextAway: T ? la / T * n : 0, ...summary(grid(lh, la, s.h, s.a)) };
+  }
+
+  // Einfache Vorhersagen mit hoher Trefferchance, nach Wahrscheinlichkeit sortiert; schon Entschiedenes fällt weg
+  function safest(g, home, away, h0 = 0, a0 = 0) {
+    const P = f => g.reduce((s, c) => s + (f(c) ? c.p : 0), 0), T = c => c.h + c.a;
+    const L = [[home + ' verliert nicht', c => c.h >= c.a], [away + ' verliert nicht', c => c.a >= c.h], ['Kein Unentschieden', c => c.h !== c.a], [home + ' gewinnt', c => c.h > c.a], [away + ' gewinnt', c => c.a > c.h],
+      [home + ' trifft', c => c.h > 0], [away + ' trifft', c => c.a > 0], ['Beide treffen', c => c.h && c.a], ['Nicht beide treffen', c => !(c.h && c.a)]];
+    for (const n of [1, 2, 3, 4, 5, 6]) L.push([`Mindestens ${n} ${n > 1 ? 'Tore' : 'Tor'}`, c => T(c) >= n, 'min']);
+    for (const n of [1, 2, 3, 4, 5, 6]) L.push([`Höchstens ${n} ${n > 1 ? 'Tore' : 'Tor'}`, c => T(c) <= n, 'max']);
+    const now = { h: h0, a: a0 }, seen = {};
+    // je Art nur die schärfste Aussage über 70 %: "höchstens 4" sagt mehr als "höchstens 6"
+    return L.map(([t, f, k]) => ({ t, k, p: P(f), now: f(now) })).filter(x => x.p < 0.985 && x.p >= 0.5).sort((x, y) => x.k && x.k === y.k ? x.p - y.p : y.p - x.p)
+      .filter(x => !x.k || (x.p >= 0.7 && !seen[x.k] && (seen[x.k] = 1))).sort((x, y) => y.p - x.p).slice(0, 6);
+  }
+  // Ausgang in fünf Gruppen, zusammen 100 %
+  function groups(g, home, away) {
+    const P = f => g.reduce((s, c) => s + (f(c.h - c.a) ? c.p : 0), 0);
+    return [[home + ' gewinnt mit 2+ Toren', d => d > 1], [home + ' gewinnt mit 1 Tor', d => d === 1], ['Unentschieden', d => !d], [away + ' gewinnt mit 1 Tor', d => d === -1], [away + ' gewinnt mit 2+ Toren', d => d < -1]].map(([t, f]) => ({ t, p: P(f) }));
   }
 
   // players: [{name, goals, on}], games = Spiele des Teams; Anteil an Teamtoren, gedämpft
   function scorers(players, teamGoals, lambda) {
     return players.map(p => ({ ...p, p: 1 - Math.exp(-lambda * p.goals / (teamGoals + 6)) })).sort((a, b) => b.p - a.p);
   }
-  root.Engine = { predict, live, scorers, grid, summary, left, xg, NAMES, LIVE };
+  root.Engine = { predict, live, safest, groups, scorers, grid, summary, left, xg, NAMES, LIVE };
 })(typeof window === 'undefined' ? module.exports : window);
