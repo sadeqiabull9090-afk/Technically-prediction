@@ -62,8 +62,8 @@
     const n = sc[0] + sc[1], L = [], add = (g, k, f, x) => { let p = 0; for (const c of G) if (f(c.h, c.a)) p += c.p; if (p >= min) L.push({ g, k, x, p: Math.min(1, p) }); };
     add(0, 'home', (h, a) => h > a); add(0, 'away', (h, a) => h < a); add(1, 'nota', (h, a) => h >= a); add(1, 'noth', (h, a) => h <= a);
     if (!sc[0]) add(2, 'hs', h => h > 0); if (!sc[1]) add(2, 'as', (h, a) => a > 0);
-    for (let l = n; l <= 3; l++) { const g = l === 0 ? 4 : 3; // nur Linien, die es beim Wettanbieter gibt: 0,5 bis 3,5
-      add(g, 'over', (h, a) => h + a > l, l); add(g, 'under', (h, a) => h + a <= l, l); }
+    for (let l = n; l <= 3; l++) { const g = l === 0 ? 4 : 3; // nur Linien, die es beim Wettanbieter gibt: über 0,5 bis 3,5, unter nur bis 2,5
+      add(g, 'over', (h, a) => h + a > l, l); if (l < 3) add(g, 'under', (h, a) => h + a <= l, l); }
     return L.sort((a, b) => a.g - b.g || a.p - b.p);
   }
   root.Sim = { safe, N, FN, clock, feats, table, run, grid, mean, push, fit, verdict };

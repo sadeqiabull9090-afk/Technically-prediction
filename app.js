@@ -208,6 +208,7 @@
   const rate = (e, c) => { const v = { ...answer(e, c), safe: safeTip(e, c), main: safeTip(e, c, .85), tip: tips(e, c), at: Date.now() }; keep(e, v.main); return v; };
   // ---- Bilanz: der erste Haupttipp zu einem Spiel wird festgeschrieben und nie geändert, nach dem Abpfiff wird er geprüft
   let book = {}; try { book = JSON.parse(localStorage.getItem('tr-tipps') || '{}'); } catch { }
+  for (const i in book) if (book[i].k === 'under' && book[i].x > 2 && book[i].t > Date.now()) delete book[i]; // unter 3,5 gibt es beim Wettanbieter nicht: vor dem Anpfiff neu tippen
   const saveBook = () => { const k = Object.keys(book).sort((a, b) => book[a].t - book[b].t); for (const x of k.slice(0, Math.max(0, k.length - 400))) delete book[x]; try { localStorage.setItem('tr-tipps', JSON.stringify(book)); } catch { } };
   function keep(e, m) {
     if (!m || e.demo || e.done || off(e) || book[e.id] || (live(e) && (e.period > 2 || minuteOf(e) > 80))) return;
@@ -323,7 +324,7 @@
     const bk = book[e.id]; if (bk && (e.done || (live(e) && !bk.m))) H += `<section class="top"><h3>${bk.m ? `Gesagt in der ${bk.m}. Minute beim ${esc(bk.sc)}` : 'Vor dem Spiel gesagt'}</h3><p class="big${bk.ok === true ? ' ok' : bk.ok === false ? ' no' : ''}">${esc(bk.tip)}, ${sp(bk.p)}</p>${bk.ok === true ? '<p class="say ok" style="margin-bottom:0">Richtig</p>' : bk.ok === false ? '<p class="say no" style="margin-bottom:0">Falsch</p>' : bk.ok === null ? '<p class="say" style="margin-bottom:0">Verlängerung, zählt nicht.</p>' : ''}</section>`;
     if (!e.done) { // Mein Tipp: alles Wichtige auf einen Blick
       const T = tips(e, c), m = safeTip(e, c, .85), s = safeTip(e, c), gn = e.home.score + e.away.score, word = p => p >= .95 ? 'Sehr sicher' : p >= .75 ? 'Ziemlich sicher' : p >= .6 ? 'Wahrscheinlich' : p >= .5 ? 'Knapp' : 'Zu unsicher zum Tippen';
-      const O = [2, 1, 3, 0].filter(n => !now || n >= gn).map(n => ({ n, o: G.reduce((a, x) => a + (x.h + x.a > n ? x.p : 0), 0) })), o = !now ? O[0] : O.sort((a, b) => a.n - b.n)[0];
+      const O = [2, 1, 3, 0].filter(n => !now || n >= gn).map(n => ({ n, o: G.reduce((a, x) => a + (x.h + x.a > n ? x.p : 0), 0) })), o = !now ? O[0] : O.sort((a, b) => a.n - b.n).find(x => x.n < 3 || x.o >= .5);
       const row = (q, t, p, g) => `<div><span>${q}<small>${word(p)}</small></span><b class="${p >= .95 ? 'ok' : p < .5 ? 'mu' : ''}">${esc(t)}<small>${g ? sp(p) : pc(p)}</small></b></div>`;
       H += `<section class="top"><h3>Haupttipp</h3>${m ? `<p class="big${m.p >= .95 ? ' ok' : ''}">${esc(m.t)}</p><p class="say" style="margin-bottom:0">${sp(m.p)}. Solche Tipps trafen im Test in 9 von 10 Spielen.</p>` : '<p class="big">Lieber nicht tippen</p><p class="say" style="margin-bottom:0">Hier ist gerade nichts sicher genug.</p>'}</section>`;
       H += `<section class="tip"><h3>Weitere Tipps</h3>${row(live(e) ? 'Endergebnis' : 'Wer gewinnt?', T.w.t, T.w.p)}${row((T.first ? 'Erstes' : 'Nächstes') + ' Tor', T.n.t, T.n.p)}${o ? row('Tore im Spiel', `${o.o >= .5 ? 'Über' : 'Unter'} ${o.n},5`, Math.max(o.o, 1 - o.o)) : ''}${s && s.t !== m?.t ? row('Sicherster Tipp', s.t, s.p, 1) : ''}</section>`;
@@ -340,8 +341,8 @@
     if (!e.done) { // Über/Unter: Linien, die noch offen sind; die nächste an 50 % steht oben
       const t0 = now ? e.home.score + e.away.score : 0, O = [0, 1, 2, 3].map(n => ({ n, o: G.reduce((a, x) => a + (x.h + x.a > n ? x.p : 0), 0) })).filter(x => x.n >= t0), f = n => n + ',5';
       if (O.length) {
-      const main = !now && O.find(x => x.n === 2) || O.reduce((a, x) => Math.abs(x.o - .5) < Math.abs(a.o - .5) ? x : a), w = x => x.o >= .5 ? 'Über' : 'Unter';
-      H += `<section><h3>Über / Unter Tore</h3><p class="big">${w(main)} ${f(main.n)} Tore, ${pc(Math.max(main.o, 1 - main.o))}</p><div class="ou"><i></i><i>Über</i><i>Unter</i>${O.map(x => `<span>${f(x.n)}</span><b class="${x.o >= .5 ? 'on' : ''}">${pc(x.o)}</b><b class="${x.o < .5 ? 'on' : ''}">${pc(1 - x.o)}</b>`).join('')}</div></section>`;
+      const main = !now && O.find(x => x.n === 2) || O.filter(x => x.n < 3 || x.o >= .5).reduce((a, x) => !a || Math.abs(x.o - .5) < Math.abs(a.o - .5) ? x : a, null), w = x => x.o >= .5 ? 'Über' : 'Unter';
+      H += `<section><h3>Über / Unter Tore</h3>${main ? `<p class="big">${w(main)} ${f(main.n)} Tore, ${pc(Math.max(main.o, 1 - main.o))}</p>` : ''}<div class="ou"><i></i><i>Über</i><i>Unter</i>${O.map(x => `<span>${f(x.n)}</span><b class="${x.o >= .5 ? 'on' : ''}">${pc(x.o)}</b>${x.n < 3 ? `<b class="${x.o < .5 ? 'on' : ''}">${pc(1 - x.o)}</b>` : '<i>–</i>'}`).join('')}</div></section>`;
       }
     }
     const why = reasons(e, c, A.kind === 'open' ? 'draw' : A.k); if (why.length) H += `<section><h3>Warum</h3><ul class="why">${why.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>`;
