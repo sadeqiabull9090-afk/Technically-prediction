@@ -83,7 +83,7 @@
   // zweite Quelle: kleine Ligen weltweit
   async function world(force) {
     if (snap || !await World.refresh(force, open)) return;
-    events = events.filter(e => !e.af); events.push(...World.extra(events)); events.forEach(goalCheck); more(); list();
+    events = events.filter(e => !e.af); events.push(...World.extra(events)); events.forEach(goalCheck); quick(); more(); list();
     if (open && find(open)?.af) await detail(); background();
   }
   let setup = false, setupMsg = '';
@@ -320,6 +320,10 @@
 
   // ---- Hintergrund: Spiele der Startseite nacheinander auswerten, damit die Antwort schon da ist
   let verdicts = {}, working = false;
+  // kleine Ligen brauchen dafür kein Netz: sofort nach jedem Abruf rechnen
+  function quick() {
+    for (const e of events) if (e.af && live(e)) try { const c = compute(e, EMPTY); verdicts[e.id] = !c.mkt && !c.pre.sys[3] && !c.pre.sample[0] && c.r[top(c.r)] < .8 ? { none: 1, at: Date.now() } : { ...answer(e, c), at: Date.now() }; } catch { }
+  }
   async function background() {
     if (working || snap) return; working = true;
     const D = ymd(day()), rank = e => { const i = TOP.findIndex(x => x.test(e.league)); return i < 0 ? 60 : i; };
