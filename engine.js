@@ -221,5 +221,5 @@
   function scorers(players, teamGoals, lambda) {
     return players.map(p => ({ ...p, p: 1 - Math.exp(-lambda * p.goals / (teamGoals + 6)) })).sort((a, b) => b.p - a.p);
   }
-  root.Engine = { predict, live, safest, groups, scorers, grid, summary, left, xg, NAMES, LIVE };
+  root.Engine = { predict, live, fromOdds, safest, groups, scorers, grid, summary, left, xg, NAMES, LIVE };
 })(typeof window === 'undefined' ? module.exports : window);

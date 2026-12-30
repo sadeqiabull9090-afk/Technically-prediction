@@ -9,6 +9,8 @@
     // Torlinie mit den Über/Unter-Quoten verfeinern
     const ov = dec(o.total?.over?.close?.odds), un = dec(o.total?.under?.close?.odds);
     if (o.overUnder) r.total = o.overUnder + 0.15 + (ov > 1 && un > 1 ? ((1 / ov) / (1 / ov + 1 / un) - 0.5) * 3.2 : 0);
+    const op = k => dec(o.moneyline?.[k]?.open?.odds), O = { home: op('home'), draw: op('draw'), away: op('away') };
+    if (O.home > 1 && O.draw > 1 && O.away > 1) r.open = O; // Eröffnungsquote für die Quotenbewegung
     return r;
   }
   function event(e) {
@@ -33,7 +35,7 @@
     const matches = [], goals = [], names = {};
     for (const raw of events) {
       const e = event(raw); if (!e || !e.done || /AWARDED|FORFEIT|CANCEL|ABANDON/.test(e.name)) continue;
-      matches.push({ ...(e.sh?.sot != null && e.sa?.sot != null ? { s: [e.sh.n, e.sa.n, e.sh.sot, e.sa.sot] } : {}), t: e.t, h: e.home.id, a: e.away.id, hg: e.home.score, ag: e.away.score, g: e.goals.map(g => [g.m, g.team === e.home.id ? 0 : 1]) });
+      matches.push({ ...(e.sh?.sot != null && e.sa?.sot != null ? { s: [e.sh.n, e.sa.n, e.sh.sot, e.sa.sot] } : {}), t: e.t, h: e.home.id, a: e.away.id, hg: e.home.score, ag: e.away.score, id: e.id, ...(e.sh?.co != null && e.sa?.co != null ? { co: [e.sh.co, e.sa.co] } : {}), ...(e.sh?.pos > 0 ? { pos: e.sh.pos } : {}), r: [e.redH, e.redA], g: e.goals.map(g => [g.m, g.team === e.home.id ? 0 : 1]) });
       names[e.home.id] = e.home.short; names[e.away.id] = e.away.short;
       for (const d of raw.competitions[0].details || []) {
         const p = d.athletesInvolved?.[0];
@@ -59,13 +61,25 @@
       const p = c.play; if (!p || seen[p.id]) continue; seen[p.id] = 1;
       out.push({ s: p.clock?.value || 0, per: p.period?.number || 1, type: p.type?.type || '', team: p.team?.displayName || '', x: p.fieldPositionX, y: p.fieldPositionY, wall: Date.parse(p.wallclock) || 0, who: p.participants?.[0]?.athlete?.displayName || '', head: /header/i.test(c.text || ''), pen: /^penalty/.test(p.type?.type || '') });
     }
+    // ältere Spiele nutzen ein anderes Koordinaten-Format (0-1, Tor bei 0)
+    const X = out.filter(p => p.x != null); if (X.length && Math.max(...X.map(p => p.x)) <= 1.01) for (const p of X) { p.x = 100 - 50 * p.x; p.y = 100 * p.y; }
     return out;
   }
+  // Kurzfassung eines beendeten Spiels für das Spieler-System
+  function digest(sum, m, xgOf) {
+    const N = {}, pl = plays(sum); for (const c of sum.header?.competitions?.[0]?.competitors || []) N[c.homeAway] = c.team.displayName;
+    const xg = ['home', 'away'].map(k => +pl.filter(p => p.team === N[k] && isShot(p)).reduce((a, p) => a + xgOf(p), 0).toFixed(2));
+    const lu = [m.h, m.a].map(id => ((sum.rosters || []).find(t => t.team.id === id)?.roster || []).filter(p => p.starter || p.subbedIn).map(p => {
+      const s = n => (p.stats || []).find(x => x.name === n)?.value || 0; return [p.athlete.id, p.starter ? 1 : 0, p.position?.abbreviation || '', s('totalShots'), s('shotsOnTarget'), s('totalGoals'), s('goalAssists'), s('saves')];
+    }));
+    return { t: m.t, h: m.h, a: m.a, xg, lu };
+  }
+  const starters = (sum, id) => { const l = ((sum?.rosters || []).find(t => t.team.id === id)?.roster || []).filter(p => p.starter).map(p => p.athlete.id); return l.length === 11 ? l : null; };
   // Schüsse, Torchancen und Ecken einer Mannschaft bis jetzt; xgOf = Engine.xg
   function stats(pl, team, minute, xgOf) {
     const T = pl.filter(p => p.team === team), Q = T.filter(isShot), sum = l => l.reduce((a, p) => a + xgOf(p), 0), who = {};
     for (const p of Q) if (p.who) who[p.who] = (who[p.who] || 0) + xgOf(p);
     return { xg: sum(Q), n: Q.length, sot: Q.filter(p => /on-target|^goal|scored|saved/.test(p.type)).length, l15: sum(Q.filter(p => p.s / 60 > minute - 15)), co: T.filter(p => p.type === 'corner-awarded').length, who };
   }
-  root.Data = { event, history, lineup, plays, stats };
+  root.Data = { event, history, lineup, plays, stats, digest, starters };
 })(typeof window === 'undefined' ? module.exports : window);

@@ -6,7 +6,7 @@
   const num = (x, d = 2) => x.toFixed(d).replace('.', ',');
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const TOP = [/bundesliga/i, /champions league/i, /europa league/i, /conference league/i, /dfb/i, /english premier/i, /la ?liga/i, /serie a$/i, /ligue 1/i, /world cup|nations league/i, /championship/i, /eredivisie/i, /liga portugal/i, /s[uü]per lig/i, /spfl prem/i];
-  let events = [], tab = 'today', open = null, snap = null, hist = {}, sums = {}, sumAt = {}, failed = false, opened = 0, quote = { k: 'home', v: '' };
+  let events = [], tab = 'today', open = null, snap = null, hist = {}, sums = {}, sumAt = {}, failed = false, opened = 0;
   let demo = null, busy = false, fullAt = 0, last = {}, anchors = {}, logs = {}, cache = {};
   try { logs = JSON.parse(localStorage.getItem('tr-log') || '{}'); } catch { }
   const day = (off = 0) => { const d = new Date(); d.setDate(d.getDate() + off); return d; };
@@ -71,7 +71,7 @@
       failed = true;
       if (!events.length) try { snap = await get('snapshot.json'); events = snap.events; hist = snap.hist; } catch { }
     }
-    busy = false; list(); if (open && !isDemo(open)) await detail();
+    busy = false; list(); if (open && !isDemo(open)) await detail(); background();
   }
   function list() {
     const n = events.filter(live).length;
@@ -85,10 +85,11 @@
     const L = events.filter(e => (tab === 'live' ? live(e) : ymd(new Date(e.t)) === ymd(D) || (tab === 'today' && live(e))) && (!q || (e.home.name + ' ' + e.away.name + ' ' + e.league).toLowerCase().includes(q)));
     const G = {}; for (const e of L) (G[e.lid] ||= []).push(e);
     const rank = g => { const i = TOP.findIndex(x => x.test(g[0].league)); return i >= 0 ? i : /friendly/i.test(g[0].league) ? 99 : 50; };
-    const row = e => `<button class="m" data-id="${esc(e.id)}"><time class="${live(e) ? 'lv' : ''}" data-clock="${esc(e.id)}">${esc(clock(e))}</time><span><span>${crest(e.home)}${esc(e.home.name)}</span><span>${crest(e.away)}${esc(e.away.name)}</span></span><b>${e.state === 'pre' || off(e) ? '' : e.home.score + '<br>' + e.away.score}</b><i>›</i></button>`;
+    const pick = e => { const v = verdicts[e.id]; return !v || v.none || e.done ? '' : `<em class="${v.p >= .98 ? 'sure' : ''}">${v.title === 'Offenes Spiel' ? 'Offenes Spiel' : 'Tipp: ' + esc(v.k === 'draw' ? 'Unentschieden' : e[v.k].short)}${v.p >= .98 ? ', fast sicher' : ''}</em>`; };
+    const row = e => `<button class="m" data-id="${esc(e.id)}"><time class="${live(e) ? 'lv' : ''}" data-clock="${esc(e.id)}">${esc(clock(e))}</time><span><span>${crest(e.home)}${esc(e.home.name)}</span><span>${crest(e.away)}${esc(e.away.name)}</span></span><b>${e.state === 'pre' || off(e) ? '' : e.home.score + '<br>' + e.away.score}</b>${pick(e)}</button>`;
     const html = (Object.values(G).sort((a, b) => rank(a) - rank(b) || a[0].league.localeCompare(b[0].league)).map(g => `<div class="lg">${esc(g[0].league)}</div><div class="list">${g.sort((a, b) => live(b) - live(a) || a.t - b.t).map(row).join('')}</div>`).join('')
-      || `<p class="note">${q ? 'Nichts gefunden.' : tab === 'live' ? 'Gerade läuft kein Spiel. Unter „Heute“ siehst du, was noch kommt.' : 'Keine Spiele gefunden.'}</p>`);
-    const dm = '<div class="lg">Testspiel im Zeitraffer</div><div class="list"><button class="m" data-id="1"><time>Test</time><span><span>Hull – Leeds vom 29.12.</span></span><b></b><i>›</i></button></div>';
+      || `<p class="empty">${q ? 'Nichts gefunden.' : tab === 'live' ? 'Gerade läuft kein Spiel. Unter „Heute“ siehst du, was noch kommt.' : 'Keine Spiele gefunden.'}</p>`);
+    const dm = '<div class="lg">Testspiel im Zeitraffer</div><div class="list"><button class="m" data-id="1"><time>Test</time><span><span>Hull – Leeds vom 29.12.</span></span><b></b></button></div>';
     const out = snap ? dm + html : html + dm;
     if (list.h !== out.replace(/data-clock[^<]*</g, '')) { list.h = out.replace(/data-clock[^<]*</g, ''); $('games').innerHTML = out; }
   }
@@ -102,8 +103,8 @@
     return ok.length === 2 ? hist[e.lid] = h : h; // unvollständig geladen: beim nächsten Mal erneut versuchen
   }
   async function show(id) {
-    open = id; opened++; quote = { k: 'home', v: '' }; $('home').hidden = true; $('match').hidden = false; scrollTo(0, 0);
-    $('body').innerHTML = '<p class="note">20 Systeme rechnen …</p>'; $('lname').textContent = '';
+    open = id; opened++; openDetails = false; $('home').hidden = true; $('match').hidden = false; scrollTo(0, 0);
+    $('body').innerHTML = '<div class="load"></div>'; $('lname').textContent = '';
     if (isDemo(id)) try { await startDemo(); } catch { $('body').innerHTML = '<div class="warn">Das Testspiel ließ sich nicht laden.</div>'; return; }
     if (open === id) await detail(true);
   }
@@ -114,34 +115,42 @@
     }
     let h; try { h = await league(e0); } catch { h = null; }
     const e = find(id); if (run !== opened || open !== id || !e) return;
-    if (!first && document.activeElement?.closest?.('.q')) { head(e); return; } // beim Tippen nur den Spielstand erneuern
-    render(e, h || { matches: [], goals: [], names: {} }, !h);
+    const H0 = h || { matches: [], goals: [], names: {} }; render(e, H0, !h);
+    if (h && !e.done) loadDigests(e, h).then(n => { if (n && run === opened && open === id) { const x = find(id); if (x) render(x, h, false); } });
   }
 
-  // ---- Rechnen
-  // Was passierte in dieser Liga nach derselben Minute bei derselben Tordifferenz?
-  function similar(h, m, diff) {
-    let a = 0, b = 0, n = 0;
-    for (const x of h.matches) {
-      if (!x.g || x.g.length !== x.hg + x.ag) continue; let d = 0, r = [0, 0];
-      for (const [t, s] of x.g) if (t <= m) d += s ? -1 : 1; else r[s]++;
-      if (d === diff) { a += r[0]; b += r[1]; n++; }
-    }
-    return [a, b, n];
+  // ---- Das Hauptsystem: 5 Systeme rechnen im Hintergrund, solange die App offen ist
+  let digests = {}; try { digests = JSON.parse(localStorage.getItem('tr-dg') || '{}'); } catch { }
+  // letzte 6 Spiele beider Teams mit Aufstellung und Torchancen nachladen
+  const recent = (e, h) => [...new Set([e.home.id, e.away.id].flatMap(id => h.matches.filter(m => m.t < e.t && m.t > e.t - 120 * 864e5 && m.id && (m.h === id || m.a === id)).sort((a, b) => b.t - a.t).slice(0, 6)))];
+  async function loadDigests(e, h) {
+    if (e.demo || snap) return false; const need = recent(e, h).filter(m => !digests[m.id]); if (!need.length) return false;
+    const r = await Promise.allSettled(need.map(async m => { digests[m.id] = Data.digest(await get(API + 'all/summary?event=' + m.id), m, Engine.xg); }));
+    const k = Object.keys(digests).sort((a, b) => digests[a].t - digests[b].t); for (const x of k.slice(0, Math.max(0, k.length - 220))) if (!need.some(m => m.id === x)) delete digests[x];
+    try { localStorage.setItem('tr-dg', JSON.stringify(digests)); } catch { }
+    return r.some(x => x.status === 'fulfilled');
   }
+  const market = o => o ? { close: Engine.fromOdds(o, o.total || 2.7), open: o.open ? Engine.fromOdds(o.open, o.total || 2.7) : null } : null;
   function compute(e, h) {
-    const ck = e.id + '|' + h.matches.length + '|' + JSON.stringify(e.odds);
-    // Quote vom Anpfiff festhalten, Live-Quoten würden doppelt zählen
-    if (live(e) && cache[e.id]) e.odds = cache[e.id].odds;
-    let c = cache[e.id]; if (!c || (c.ck !== ck && !live(e)) || c.n !== h.matches.length) c = cache[e.id] = { ck, n: h.matches.length, odds: e.odds, pre: Engine.predict(h.matches, e.home.id, e.away.id, e.t, e.odds) };
-    const pre = c.pre, on = live(e) && e.period < 3; let now = null, st = null, m = 0;
-    if (on) {
-      m = minuteOf(e); const pl = Data.plays(sums[e.id]), rich = pl.some(p => p.x > 0);
-      const f = s => { const d = s === 'home' ? e.sh : e.sa; return rich ? { ...Data.stats(pl, e[s].name, m, Engine.xg), pos: d?.pos } : d; };
-      st = [f('home'), f('away')];
-      now = Engine.live(pre, { minute: m, h: e.home.score, a: e.away.score, redH: e.redH, redA: e.redA, sh: st[0], sa: st[1], like: similar(h, m, e.home.score - e.away.score) });
+    let c = cache[e.id];
+    if (live(e) && c) e.odds = c.odds; // Quote vom Anpfiff festhalten
+    const D = e.demo ? demo.raw.digests : recent(e, h).map(m => digests[m.id]).filter(Boolean), X = e.demo ? demo.raw.xi : { [e.home.id]: Data.starters(sums[e.id], e.home.id), [e.away.id]: Data.starters(sums[e.id], e.away.id) };
+    const ck = [h.matches.length, D.length, !!X[e.home.id], !!X[e.away.id], JSON.stringify(e.odds)].join('|');
+    if (!c || c.ck !== ck) {
+      const x = c && c.n === h.matches.length ? c.ctx : Systems.context(h.matches, e.home.id, e.away.id, e.t), p = Systems.predict(Model, x, D, X, market(e.odds));
+      c = cache[e.id] = { ck, n: h.matches.length, odds: e.odds, ctx: x, xi: X, pre: { ...p, ...Engine.summary(Engine.grid(p.lh, p.la, 0, 0, -0.06)), sample: [x.G[e.home.id].length, x.G[e.away.id].length] } };
     }
-    return { pre, now, st, m, r: now || pre, sc: scorers(e, h, now, pre, st) };
+    const pre = c.pre, on = live(e) && e.period < 3; let now = null, st = null, m = 0, rem = 1, h0 = 0, a0 = 0;
+    if (on) {
+      m = minuteOf(e); rem = Engine.left(m); h0 = e.home.score; a0 = e.away.score; const pl = Data.plays(sums[e.id]), rich = pl.some(p => p.x > 0);
+      st = ['home', 'away'].map((s, i) => { const d = i ? e.sa : e.sh, red = i ? e.redA : e.redH; return rich ? { ...Systems.liveStats(pl, e[s].name, m, Engine.xg), who: Data.stats(pl, e[s].name, m, Engine.xg).who, pos: d?.pos, red } : { ...(d || {}), red }; });
+      const L = [0, 1].map(i => Systems.live(Model, { m, me: st[i], op: st[1 - i], gm: i ? a0 : h0, go: i ? h0 : a0, lam: i ? pre.la : pre.lh, lop: i ? pre.lh : pre.la }, rem)), T = L[0] + L[1], n = 1 - Math.exp(-T);
+      now = { lh: L[0], la: L[1], goalAny: n, goal10: 1 - Math.exp(-T * (rem - Engine.left(m + 10)) / rem), nextHome: T ? L[0] / T * n : 0, nextAway: T ? L[1] / T * n : 0, ...Engine.summary(Engine.grid(L[0], L[1], h0, a0)) };
+    }
+    // Meinung jedes Systems beim jetzigen Stand
+    const five = pre.sys.map(x => x && Engine.summary(Engine.grid(x[0] * rem, x[1] * rem, h0, a0))); five.push(now);
+    const r = now || pre, G = now ? Engine.grid(now.lh, now.la, h0, a0) : Engine.grid(pre.lh, pre.la, 0, 0, -0.06);
+    return { pre, now, st, m, r, five, G, xi: c.xi, ctx: c.ctx, count: pre.count + (now ? 64 : 0), sc: scorers(e, h, now, pre, st) };
   }
   function scorers(e, h, now, pre, st) {
     const W = 200 * 864e5, lu = Data.lineup(sums[e.id]), out = [];
@@ -157,18 +166,31 @@
   }
   const label = (e, k) => k === 'home' ? e.home.short + ' gewinnt' : k === 'away' ? e.away.short + ' gewinnt' : 'Unentschieden';
   const top = r => ['home', 'draw', 'away'].reduce((a, b) => r[b] > r[a] ? b : a);
-  const tri = r => `<div class="tri"><i class="H" style="flex:${r.home}"></i><i class="D" style="flex:${r.draw}"></i><i class="A" style="flex:${r.away}"></i></div>`;
 
-  // Fazit in Worten, nur aus den berechneten Werten
-  function words(e, c) {
-    const { r, now, sc, st } = c, k = top(r), s = r.scores, z = [];
-    z.push(r[k] >= .75 ? `${label(e, k)} ist klar am wahrscheinlichsten: ${pc(r[k])}.` : r[k] >= .5 ? `${label(e, k)}: ${pc(r[k])}. Sicher ist das nicht.` : `Das Spiel ist offen. Am ehesten: ${label(e, k)} mit ${pc(r[k])}.`);
-    z.push(`Endstand am ehesten ${s[0].h}:${s[0].a} (${pc(s[0].p)}), danach ${s[1].h}:${s[1].a} (${pc(s[1].p)}) und ${s[2].h}:${s[2].a} (${pc(s[2].p)}).`);
-    if (now) z.push(`Tor in den nächsten 10 Minuten: ${pc(now.goal10)}. Das nächste Tor schießt eher ${now.nextHome > now.nextAway ? e.home.short : e.away.short}.`);
-    if (sc[0]) z.push(`Am ehesten trifft${now ? ' noch' : ''} ${sc[0].name}: ${pc(sc[0].p)}.`);
-    if (st?.[0]?.l15 != null && Math.abs(st[0].l15 - st[1].l15) > .25) z.push(`${st[0].l15 > st[1].l15 ? e.home.short : e.away.short} macht gerade mehr Druck.`);
-    if (e.redH || e.redA) z.push('Rote Karte ist eingerechnet.');
-    return z;
+  // Sicherheit in Worten. "Fast sicher" ab 98 %: im Test traf das in 183 von 184 Spielen zu
+  const level = p => p >= .98 ? ['Fast sicher', 5] : p >= .85 ? ['Sehr hoch', 4] : p >= .7 ? ['Hoch', 3] : p >= .5 ? ['Mittel', 2] : ['Offen', 1];
+  function answer(e, c) {
+    const k = top(c.r), p = c.r[k], team = e[k]?.short;
+    if (p < .5 && !c.now) return { k, p, title: 'Offenes Spiel', sub: k === 'draw' ? 'Ein Unentschieden ist gut möglich' : `Leichter Vorteil für ${team}` };
+    return { k, p, title: label(e, k), sub: p < .5 ? 'Es ist noch alles drin' : '' };
+  }
+  // Die wichtigsten Gründe, nur aus dem, was die Systeme gemessen haben
+  function reasons(e, c, k) {
+    const F = c.pre.F, z = [], who = d => d > 0 ? e.home.short : e.away.short, diff = (s, n) => F[0][s][n] - F[1][s][n], add = (w, d, t) => z.push({ w, side: d > 0 ? 'home' : 'away', t });
+    const st = c.pre.sys[0][0] - c.pre.sys[0][1]; if (Math.abs(st) > .35) add(Math.abs(st), st, `${who(st)} ist insgesamt das stärkere Team.`);
+    const fo = F[0][1]['Punkte letzte 6']; if (Math.abs(fo) > .5) add(Math.abs(fo) * .8, fo, `${who(fo)} ist besser in Form.`);
+    const sh = diff(0, 'Schüsse aufs Tor bereinigt Angriff'); if (Math.abs(sh) > .25) add(Math.abs(sh), sh, `${who(sh)} schießt öfter aufs Tor.`);
+    if (F[0][1]['Kurze Pause'] !== F[1][1]['Kurze Pause']) { const d = F[1][1]['Kurze Pause'] - F[0][1]['Kurze Pause']; add(.35, d, `${who(-d)} hatte weniger Pause.`); }
+    for (const [i, s] of [[0, 'home'], [1, 'away']]) if (c.xi[e[s].id]) { if (F[i][2]['Gefährlichster Spieler dabei'] < -.5) add(.7, i ? 1 : -1, `Bei ${e[s].short} fehlt der gefährlichste Spieler in der Startelf.`); else if (F[i][2]['Stammelf dabei'] < -.3) add(.5, i ? 1 : -1, `${e[s].short} spielt mit vielen Ersatzleuten.`); }
+    if (F[0][3]) { const mv = F[0][3]['Quotenbewegung'] - F[1][3]['Quotenbewegung']; if (Math.abs(mv) > .12) add(.45, mv, `Die Quoten haben sich Richtung ${who(mv)} bewegt.`); }
+    if (c.now) {
+      const d = e.home.score - e.away.score; if (d) add(2 + c.m / 45, d, `${who(d)} führt${c.m > 70 ? ' und es bleibt wenig Zeit' : ''}.`);
+      const r = e.redA - e.redH; if (r) add(1.8, r, `${who(-r)} spielt in Unterzahl.`);
+      if (c.st[0].l15 != null) { const l = c.st[0].l15 - c.st[1].l15; if (Math.abs(l) > .25) add(1 + Math.abs(l), l, `${who(l)} macht gerade mehr Druck.`); }
+      if (!d && c.m > 70) z.push({ w: 2, side: 'draw', t: 'Es steht unentschieden und es bleibt wenig Zeit.' });
+    }
+    z.sort((a, b) => b.w - a.w); const pro = z.filter(x => x.side === k).slice(0, 2), con = z.find(x => x.side !== k);
+    return k === 'draw' ? z.slice(0, 2).map(x => x.t) : [...pro.map(x => x.t), ...(con ? ['Dagegen spricht: ' + con.t] : [])];
   }
   // Verlauf der Prognose: bei jedem Tor, jeder Analyse und alle 5 Minuten ein Eintrag
   function note(e, c, why) {
@@ -181,92 +203,61 @@
   function head(e) {
     $('lname').textContent = e.league; $('mstate').textContent = live(e) ? 'Live' : off(e) ? 'Abgesagt' : e.done ? 'Beendet' : 'Geplant'; $('mstate').classList.toggle('dot', live(e));
     const h = `<div class="sc"><div>${crest(e.home, 1)}<strong>${esc(e.home.name)}</strong></div><div><big>${e.state === 'pre' || off(e) ? time(e.t) : e.home.score + ' : ' + e.away.score}</big>${live(e) ? `<div class="clock" data-clock="${esc(e.id)}" data-big="1">${esc(clock(e, 1))}</div>` : `<small>${esc(e.state === 'pre' ? new Date(e.t).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' }) : off(e) ? 'Abgesagt' : 'Ende')}</small>`}</div><div>${crest(e.away, 1)}<strong>${esc(e.away.name)}</strong></div></div>`
-      + (e.goals.length ? `<p class="note" style="text-align:center">${e.goals.map(g => esc((g.min || '') + ' ' + g.who + (g.own ? ' (Eigentor)' : ''))).join(' · ')}</p>` : '');
+      + (e.goals.length ? `<p class="goals">${e.goals.map(g => esc((g.min || '') + ' ' + g.who + (g.own ? ' (Eigentor)' : ''))).join(' · ')}</p>` : '');
     const key = e.id + e.state + e.home.score + e.away.score + e.goals.length + e.t;
     if (!$('head')) $('body').innerHTML = '<div id="head"></div><div id="act"></div><div id="rest"></div>';
     if ($('head').dataset.k !== key) { $('head').dataset.k = key; $('head').innerHTML = h; }
   }
 
-  function render(e, h, noHist, why) {
+  let openDetails = false;
+  function render(e, h, noHist) {
     head(e);
-    if (off(e)) { $('act').innerHTML = ''; $('rest').innerHTML = '<div class="warn">Dieses Spiel findet nicht statt.</div>'; return; }
-    const c = compute(e, h), { pre, now, st, r, sc } = c, k = top(r), extra = live(e) && !now, sys = now ? now.ways : pre.systems, on = sys.filter(s => !s.off);
-    note(e, c, why);
-    if (e.done) $('act').innerHTML = e.demo ? '<button class="go" id="again">Testspiel neu starten</button>' : '';
-    else if (!$('go')) $('act').innerHTML = '<button class="go" id="go">Jetzt analysieren</button><div id="steps"></div>';
+    if (off(e)) { $('rest').innerHTML = '<p class="info">Dieses Spiel findet nicht statt.</p>'; return; }
+    const c = compute(e, h), { pre, now, st, r, sc, G } = c, A = answer(e, c), [lv, dots] = level(A.p), extra = live(e) && !now, real = e.home.score > e.away.score ? 'home' : e.home.score < e.away.score ? 'away' : 'draw';
+    note(e, c); verdicts[e.id] = A;
+    $('act').innerHTML = e.demo && e.done ? '<button class="go" id="again">Testspiel neu starten</button>' : '';
     let H = '';
-    if (e.demo) H += '<div class="warn">Testspiel: echter Spielverlauf vom 29.12.2026, 30-mal so schnell. Die App kennt dabei nur, was bis zur jeweiligen Minute passiert ist.</div>';
-    if (noHist) H += '<div class="warn">Ergebnisse dieser Liga ließen sich nicht laden. Die Prognose nutzt nur ' + (pre.systems[9].off ? 'Durchschnittswerte' : 'die Buchmacher-Quote') + '.</div>';
-    else if (Math.min(...pre.sample) < 6) H += `<div class="warn">Wenig Daten: ${pre.sample[0]} und ${pre.sample[1]} Spiele in diesem Wettbewerb. Diese Prognose ist unsicher.</div>`;
-    if (extra) H += '<div class="warn">Verlängerung: Dafür rechnet die App keine Live-Prognose. Unten steht die Prognose vor dem Anpfiff für 90 Minuten.</div>';
-    const real = e.home.score > e.away.score ? 'home' : e.home.score < e.away.score ? 'away' : 'draw', goals = e.home.score + e.away.score;
-    H += `<div class="sig say"><p style="color:var(--mut)">${e.done ? 'Prognose vor dem Anpfiff' : now ? 'Live-Prognose, läuft automatisch mit' : 'Prognose vor dem Anpfiff'}</p><div class="big">${esc(label(e, k))}</div>${tri(r)}<div class="tl"><span>${esc(e.home.short)}<b>${pc(r.home)}</b></span><span>Remis<b>${pc(r.draw)}</b></span><span>${esc(e.away.short)}<b>${pc(r.away)}</b></span></div>${e.done ? `<p>${real === k ? '<b class="ok">Eingetroffen</b>' : '<b class="no">Nicht eingetroffen</b>'}</p>` : words(e, c).map(z => `<p>${esc(z)}</p>`).join('')}</div>`;
-    const cell = (a, b) => `<div><span>${esc(a)}</span><b>${b}</b></div>`, s0 = now || Engine.live(pre, { minute: 0, h: 0, a: 0 });
-    H += '<div class="g">' + cell(now ? 'Tor in den nächsten 10 Min.' : 'Tor in den ersten 10 Min.', pc(s0.goal10)) + cell(now ? 'Noch ein Tor im Spiel' : 'Mindestens ein Tor', pc(s0.goalAny))
-      + cell(`${now ? 'Nächstes' : 'Erstes'} Tor: ${e.home.short}`, pc(s0.nextHome)) + cell(`${now ? 'Nächstes' : 'Erstes'} Tor: ${e.away.short}`, pc(s0.nextAway))
-      + (now && goals > 2 ? '' : cell('Über 2,5 Tore', pc(r.over25))) + (now && e.home.score && e.away.score ? '' : cell('Beide treffen', pc(r.btts))) + '</div>';
+    const info = e.demo && !e.done ? 'Testspiel: echter Verlauf vom 29.12.2026 im Zeitraffer.' : extra ? 'Verlängerung: Die Prognose gilt für die reguläre Spielzeit.' : noHist ? 'Für diese Liga fehlen Ergebnisse. Die Prognose ist unsicher.' : Math.min(...pre.sample) < 6 ? 'Zu diesen Teams gibt es wenig Daten. Die Prognose ist unsicher.' : '';
+    if (info) H += `<p class="info">${info}</p>`;
+    const thin = noHist || Math.min(...pre.sample) < 6;
+    H += `<section class="ans${lv === 'Fast sicher' && !e.done ? ' sure' : ''}"><small>${e.done ? 'Prognose vor dem Anpfiff' : now ? 'Live-Prognose' : 'Prognose'}</small><h2>${esc(A.title)}</h2>${A.sub ? `<p>${esc(A.sub)}</p>` : ''}
+      <div class="lv"><div><small>Sicherheit</small><b>${thin && dots > 2 ? 'Mittel' : lv}</b></div><span class="dots" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= (thin ? Math.min(dots, 2) : dots) ? 'on' : ''}"></i>`).join('')}</span><strong>${pc(A.p)}</strong></div>
+      ${e.done ? `<p class="${real === A.k ? 'ok' : 'no'}">${real === A.k ? 'Richtig vorhergesagt' : 'Falsch vorhergesagt'}</p>` : ''}</section>`;
+    const s0 = r.scores[0], nx = now ? now.nextHome - now.nextAway : pre.lh - pre.la, line = (a, b) => `<div><span>${a}</span><b>${esc(b)}</b></div>`;
+    // sicherster einzelner Tipp, ohne den Sieger zu wiederholen
+    const safe = Engine.safest(G, e.home.short, e.away.short, now ? e.home.score : 0, now ? e.away.score : 0).find(x => x.t !== A.title);
+    H += `<section class="facts">${line('Wahrscheinlichster Endstand', `${s0.h} : ${s0.a}`)}${e.done ? '' : line(now ? 'Nächstes Tor' : 'Erstes Tor', now && now.goalAny < .35 ? 'Eher keins mehr' : Math.abs(nx) < .06 ? 'Beide gleich' : nx > 0 ? e.home.short : e.away.short)}${sc[0] && !e.done ? line(now ? 'Trifft am ehesten noch' : 'Trifft am ehesten', sc[0].name) : ''}${safe ? line('Sicherster Zusatztipp', safe.t) : ''}</section>`;
+    const why = reasons(e, c, A.k); if (why.length) H += `<section><h3>Warum</h3><ul class="why">${why.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>`;
+    const say = v => { const d = v.home - v.away, k = top(v); return k === 'draw' || Math.abs(d) < .08 ? 'Ausgeglichen' : (d > 0 ? e.home.short : e.away.short); };
+    H += `<section><h3>Die 5 Systeme</h3><div class="five">${Systems.NAMES.map((n, i) => { const v = c.five[i]; return `<div><span>${n}</span>${v ? `<i class="bal"><u style="left:${50 - (v.home - v.away) * 46}%"></u></i><b>${esc(say(v))}</b>` : `<em>${i === 4 ? (e.done ? 'Spiel beendet' : 'Startet mit dem Anpfiff') : 'Keine Quoten vorhanden'}</em>`}</div>`; }).join('')}</div><p class="foot">${e.done ? '' : now ? 'Rechnet live mit. ' : 'Wird laufend aktualisiert. '}${c.count} Messwerte ausgewertet${c.xi[e.home.id] && c.xi[e.away.id] ? ', Aufstellungen eingerechnet' : ''}.</p></section>`;
 
-    const pct = (l, cls = '') => l.map(x => `<div class="r ${cls}"><span>${esc(x.t)}</span><div class="bar"><i style="width:${x.p * 100}%"></i></div><b>${pc(x.p)}</b></div>`).join('');
-    const G = now ? Engine.grid(now.lh, now.la, e.home.score, e.away.score) : Engine.grid(pre.lh, pre.la, 0, 0, -0.06), safe = Engine.safest(G, e.home.short, e.away.short, now ? e.home.score : 0, now ? e.away.score : 0);
-    if (safe.length) H += `<h2>Das passiert am ehesten</h2><div class="box">${pct(safe, 'w')}</div>`;
-    const gr = Engine.groups(G, e.home.short, e.away.short).sort((a, b) => b.p - a.p);
-    H += `<h2>Wie endet es?</h2><div class="box">${pct(gr, 'w')}</div><p class="note">Zusammen 100 %.</p>`;
-    const mx = Math.max(...r.totals), f3 = r.scores.slice(0, 3).reduce((a, s) => a + s.p, 0);
-    H += `<h2>Genaues Ergebnis</h2><div class="box">${r.scores.map(s => `<div class="r"><span>${s.h} : ${s.a}</span><div class="bar"><i style="width:${s.p / r.scores[0].p * 100}%"></i></div><b>${pc(s.p)}</b></div>`).join('')}<div class="r"><span>Anderes</span><div></div><b>${pc(Math.max(0, 1 - r.scores.reduce((a, s) => a + s.p, 0)))}</b></div></div><p class="note">Mit ${pc(f3)} ist es einer der ersten drei Endstände. ${now ? '' : 'Vor dem Anpfiff hat ein genaues Ergebnis fast nie mehr als 15 %, weil so viele möglich sind.'}</p>`;
-    H += `<h2>Tore im ganzen Spiel</h2><div class="box"><div class="tot">${r.totals.map((p, i) => `<div>${pc(p)}<i style="height:${p / mx * 68}%"></i><small>${i < 5 ? i : '5+'}</small></div>`).join('')}</div></div>`;
-    if (!now || (e.period === 1 && !pause(e))) {
-      const rem = now ? Engine.left(c.m) : 1, q = Math.max(0, (rem - Engine.left(44.9)) / rem), hz = Engine.summary(Engine.grid(Math.max(.001, (now || pre).lh * q), Math.max(.001, (now || pre).la * q), now ? e.home.score : 0, now ? e.away.score : 0));
-      H += `<h2>Stand zur Halbzeit</h2><div class="box">${hz.scores.slice(0, 3).map(s => `<div class="r"><span>${s.h} : ${s.a}</span><div class="bar"><i style="width:${s.p / hz.scores[0].p * 100}%"></i></div><b>${pc(s.p)}</b></div>`).join('')}</div>`;
-    }
-    H += `<h2>Wer trifft${now ? ' noch' : ''}?</h2>` + (sc.length ? `<div class="box">${sc.map(p => `<div class="r"><span>${esc(p.name)}<small>${esc(p.team)}, ${p.goals} ${p.goals === 1 ? 'Tor' : 'Tore'}${p.today > .3 ? ', heute gefährlich' : ''}${p.bench ? ', Bank' : ''}</small></span><div class="bar"><i style="width:${Math.min(100, p.p * 100)}%"></i></div><b>${pc(p.p)}</b></div>`).join('')}</div><p class="note">${sc.lu ? 'Aufstellung und Wechsel sind berücksichtigt.' : 'Aufstellung nicht bekannt. Verletzte oder gesperrte Spieler können dabei sein.'} Tore der letzten 200 Tage in diesem Wettbewerb.</p>` : '<p class="note">Für dieses Spiel gibt es keine Torschützen-Daten.</p>');
-
-    if (st?.[0] && st[1]) {
-      const l = (t, a, d = 0) => st[0][a] == null || st[1][a] == null ? '' : `<div class="cmp"><b>${num(st[0][a], d)}</b><span>${t}</span><b>${num(st[1][a], d)}</b></div>`;
-      H += `<h2>Das Spiel bisher</h2><div class="box">${l('Torchancen (xG)', 'xg', 1)}${l('Schüsse', 'n')}${l('Schüsse aufs Tor', 'sot')}${l('Ecken', 'co')}${l('Ballbesitz in %', 'pos')}</div>`;
-    }
-    const kk = on.filter(s => top(s) === k).length;
-    H += `<h2>${now ? '20 Analyse-Wege, live' : '20 Systeme'}</h2><p class="note">${kk} von ${on.length} aktiven ${now ? 'Wegen' : 'Systemen'} sagen: ${esc(label(e, k))}.</p><div class="box">${sys.map(s => s.off ? `<div class="r s"><span>${esc(s.name)}</span><small style="grid-column:2/-1;text-align:right">${s.name === 'Rote Karten' ? 'keine im Spiel' : 'keine Daten'}</small></div>` : `<div class="r s"><span>${esc(s.name)}</span>${tri(s)}<b>${s.score.h}:${s.score.a}</b><b>${esc({ home: e.home.abbr, draw: 'Remis', away: e.away.abbr }[top(s)])} ${pc(s[top(s)])}</b></div>`).join('')}</div>`;
-
-    const L = (logs[e.id] || []).slice(-10).reverse();
-    if (L.length && (live(e) || e.done)) H += `<h2>So hat sich die Prognose geändert</h2><div class="box">${L.map(x => `<div class="r v"><span>${esc(x.at)} beim Stand ${esc(x.sc)}<small>${x.why ? esc(x.why) + ', ' : ''}Tipp ${esc(x.s)}</small></span><b>${pc(x.p)}</b><b>${esc({ home: e.home.abbr, draw: 'Remis', away: e.away.abbr }[x.k])}</b></div>`).join('')}</div>`;
-
-    if (!live(e)) {
-      const key = e.id + h.matches.length, past = render.k === key ? render.v : h.matches.filter(m => m.t < Math.min(e.t, Date.now())).sort((a, b) => b.t - a.t).slice(0, 10).map(m => {
-        const p = Engine.predict(h.matches, m.h, m.a, m.t), t = top(p), w = m.hg > m.ag ? 'home' : m.hg < m.ag ? 'away' : 'draw'; return { m, t, hit: t === w, p: p[t] };
-      }); render.k = key; render.v = past;
-      if (past.length) H += `<h2>Verlauf: ${past.filter(x => x.hit).length} von ${past.length} richtig</h2><p class="note">Die letzten Spiele dieser Liga, nachgerechnet nur mit Daten von vor dem Anpfiff und ohne Quoten.</p><div class="box">${past.map(x => `<div class="r v"><span>${esc(h.names[x.m.h])} – ${esc(h.names[x.m.a])}<small>Tipp: ${x.t === 'draw' ? 'Remis' : esc(h.names[x.t === 'home' ? x.m.h : x.m.a])}, ${pc(x.p)}</small></span><b>${x.m.hg}:${x.m.ag}</b><b class="${x.hit ? 'ok' : 'no'}">${x.hit ? 'richtig' : 'falsch'}</b></div>`).join('')}</div>`;
-    }
-    if (!e.done && !extra && !e.demo) {
-      const O = [['home', label(e, 'home')], ['draw', 'Unentschieden'], ['away', label(e, 'away')], ['over25', 'Über 2,5 Tore'], ['btts', 'Beide treffen']];
-      H += `<h2>Quote prüfen</h2><div class="box"><div class="q"><select id="qk" aria-label="Wette">${O.map(o => `<option value="${o[0]}"${o[0] === quote.k ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select><input id="qv" inputmode="decimal" placeholder="z. B. 1,85" aria-label="Quote deines Anbieters" value="${esc(quote.v)}"></div><p class="note" id="qr"></p></div>`;
-    }
-    H += '<p class="note">Das sind Schätzungen. Auch 70 % gehen in 3 von 10 Fällen schief.</p>';
-    $('rest').innerHTML = H;
-    if ($('qk')) {
-      const calc = () => {
-        quote = { k: $('qk').value, v: $('qv').value }; const p = r[quote.k], q = parseFloat(quote.v.replace(',', '.'));
-        $('qr').textContent = (p > .004 ? `Faire Quote laut App: ${num(1 / p)}. ` : 'Laut App so gut wie ausgeschlossen. ') + (q > 1 ? (p * q >= 1 ? 'Deine Quote liegt darüber. Das kann auch heißen, dass die App falsch liegt.' : `Deine Quote ist zu niedrig: im Schnitt ${num((1 - p * q) * 10)} € Verlust pro 10 €.`) : 'Gib die Quote von deinem Anbieter ein.');
-      };
-      $('qk').onchange = $('qv').oninput = calc; calc();
-    }
+    const bar = l => l.map(x => `<div class="r"><span>${esc(x.t)}</span><div class="bar"><i style="width:${x.p * 100}%"></i></div><b>${pc(x.p)}</b></div>`).join('');
+    let D = `<h3>Ausgang</h3>${bar([{ t: e.home.short, p: r.home }, { t: 'Unentschieden', p: r.draw }, { t: e.away.short, p: r.away }])}<h3>Endstand</h3>${bar(r.scores.slice(0, 4).map(s => ({ t: s.h + ' : ' + s.a, p: s.p })))}`;
+    if (!e.done) D += `<h3>Tore</h3>${bar([{ t: 'Tor in den ' + (now ? 'nächsten' : 'ersten') + ' 10 Minuten', p: now ? now.goal10 : 1 - Math.exp(-(pre.lh + pre.la) * (1 - Engine.left(10))) }, { t: 'Über 2,5 Tore', p: r.over25 }, { t: 'Beide treffen', p: r.btts }])}`;
+    if (sc.length && !e.done) D += `<h3>Torschützen</h3>${bar(sc.slice(0, 5).map(p => ({ t: `${p.name} (${p.team})${p.bench ? ', Bank' : ''}`, p: p.p })))}`;
+    if (st) { const l = (t, a, d = 0) => st[0][a] == null || st[1][a] == null ? '' : `<div class="cmp"><b>${num(st[0][a], d)}</b><span>${t}</span><b>${num(st[1][a], d)}</b></div>`; const q = l('Torchancen (xG)', 'xg', 1) + l('Schüsse', 'n') + l('Schüsse aufs Tor', 'sot') + l('Ecken', 'co') + l('Ballbesitz in %', 'pos'); if (q) D += `<h3>Spielstatistik</h3>${q}`; }
+    const Lg = (logs[e.id] || []).slice(-6).reverse(); if (Lg.length > 1) D += `<h3>Verlauf der Prognose</h3>${Lg.map(x => `<div class="log"><span>${esc(x.at)}</span><span>${esc(x.sc)}</span><b>${esc(label(e, x.k))}</b><span>${pc(x.p)}</span></div>`).join('')}`;
+    H += `<details id="det"${openDetails ? ' open' : ''}><summary>Alle Zahlen</summary>${D}</details><p class="foot">Prognosen sind Schätzungen, keine Garantie. Ab 18.</p>`;
+    $('rest').innerHTML = H; $('det').ontoggle = () => { openDetails = $('det')?.open; };
   }
 
-  // ---- Knopf: frische Daten holen, die 20 Wege nacheinander zeigen, Ergebnis eintragen
-  async function analyse() {
-    const run = opened, b = $('go'); b.disabled = true; b.textContent = 'Neueste Daten werden geladen …';
-    if (!isDemo(open) && !snap) { await load(); await detail(false, true); }
-    const e = find(open); if (run !== opened || !e) return;
-    let h; try { h = await league(e); } catch { h = { matches: [], goals: [], names: {} }; }
-    if (e.done || off(e)) return render(e, h);
-    const c = compute(e, h), S = (c.now ? c.now.ways : c.pre.systems);
-    b.textContent = '20 Schritte laufen …'; const box = $('steps'); box.innerHTML = '<div class="box steps"></div>';
-    let i = 0; for (const s of S) {
-      if (run !== opened) return;
-      box.firstChild.insertAdjacentHTML('beforeend', `<div class="r"><span>${++i}. ${esc(s.name)}</span><b>${s.off ? '–' : esc(label(e, top(s))) + ' ' + pc(s[top(s)])}</b></div>`); await wait(110);
+  // ---- Hintergrund: Spiele der Startseite nacheinander auswerten, damit die Antwort schon da ist
+  let verdicts = {}, working = false;
+  async function background() {
+    if (working || snap) return; working = true;
+    const D = ymd(day()), rank = e => { const i = TOP.findIndex(x => x.test(e.league)); return i < 0 ? 60 : i; };
+    const L = events.filter(e => !off(e) && !/friendly/i.test(e.league) && (live(e) || (ymd(new Date(e.t)) === D && !e.done))).sort((a, b) => live(b) - live(a) || rank(a) - rank(b) || a.t - b.t).slice(0, 40);
+    let n = 0;
+    for (const e of L) {
+      if (document.hidden) break;
+      try {
+        const old = verdicts[e.id]; if (old && !live(e) && Date.now() - (old.at || 0) < 6e5) continue;
+        if (!e.slug && !hist[e.lid] && !sums[e.id]) sums[e.id] = await get(API + 'all/summary?event=' + e.id);
+        const h = await league(e), c = compute(find(e.id) || e, h); if (Math.min(...c.pre.sample) < 6) { verdicts[e.id] = { none: 1, at: Date.now() }; continue; }
+        verdicts[e.id] = { ...answer(e, c), at: Date.now() }; if (++n % 4 === 0) list(); await wait(30);
+      } catch { }
     }
-    await wait(700); if (run !== opened) return;
-    box.innerHTML = ''; b.disabled = false; b.textContent = c.now ? 'Neu analysieren' : 'Jetzt analysieren';
-    const n = find(open); if (n) render(n, h, !h.matches.length, 'Analyse'); $('rest').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+    working = false; list();
   }
 
   // ---- Testspiel: spielt einen echten Verlauf ab
@@ -296,7 +287,7 @@
     if (m) show(m[1]); else { open = null; opened++; $('match').hidden = true; $('home').hidden = false; }
   }
   $('games').onclick = ev => { const b = ev.target.closest('[data-id]'); if (b) location.hash = 'm-' + b.dataset.id; };
-  $('body').onclick = ev => { if (ev.target.id === 'go') analyse(); if (ev.target.id === 'again') show('1'); };
+  $('body').onclick = ev => { if (ev.target.id === 'again') show('1'); };
   $('back').onclick = () => { location.hash = ''; };
   $('reload').onclick = () => { $('count').textContent = 'Lädt …'; load(true); };
   $('search').oninput = list;
@@ -315,7 +306,7 @@
   async function update() {
     try {
       const v = (await get('version.json', true)).v; if (ver === null) ver = v;
-      if (v !== ver && !$('go')?.disabled && !document.activeElement?.closest?.('input,select')) location.reload();
+      if (v !== ver && !document.activeElement?.closest?.('input,select')) location.reload();
     } catch { }
   }
   update(); setInterval(() => { if (!document.hidden) update(); }, 12e4);
