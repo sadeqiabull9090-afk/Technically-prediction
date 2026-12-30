@@ -1,0 +1,3 @@
+const {Engine,Data,load,pbp}=require('./lib2.js');const [lg,lo]=process.argv.slice(2);const L=Engine.LG[lg],B=Object.fromEntries(load(lg).map(m=>[m.id,m]));const s={},b=[0,0,0,0,0,0];let n=0,nz=0,ns=0,q=0,bad=0;
+for(const g of pbp(lg,lo)){const m=B[g.id];if(!m||!m.s||!m.q||m.q[0].length!==L.per||g.pl.length<100)continue;const c=Data.flow(g.pl,L,0);if(!c)continue;if(Math.abs(c.T-m.hg-m.ag)>1){bad++;continue}n++;q+=!!g.o;for(const k in c)s[k]=(s[k]||0)+(c[k]||0);for(const x of m.s)for(let i=0;i<6;i++)b[i]+=x[i];}
+const o={};for(const k of['v','fga','fgm','m3','a3','ftm','fta','or','dr','to','fo','tm','lc'])o[k]=+(s[k]/n).toFixed(1);o.b=b.map(x=>+(x/n).toFixed(1));console.log(JSON.stringify({lg,lo,n,bad,q,o,trb:(s.trb/n).toFixed(2),bonus:(s.bonus/n).toFixed(1)}));

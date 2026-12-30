@@ -3,9 +3,9 @@
   const LEAGUES = { nba: 'NBA', wnba: 'WNBA', 'mens-college-basketball': 'College Männer (NCAA)', nbl: 'NBL Australien', 'nba-development': 'NBA G League', 'womens-college-basketball': 'College Frauen (NCAA)' };
   const col = lg => /college/.test(lg), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const pc = p => (p < .01 ? '<1' : p > .99 ? '>99' : Math.round(p * 100)) + ' %', num = (x, d = 2) => x.toFixed(d).replace('.', ','), ln = x => num(x, 1), wait = ms => new Promise(r => setTimeout(r, ms));
-  let events = [], tab = 'today', open = null, opened = 0, sums = {}, sumAt = {}, hist = {}, polled = {}, bad = {}, busy = false, fullAt = 0, anchors = {}, logs = {}, cache = {}, mine = {}, sure = .9, seen = {}, demo = null, gotAt = 0, press = 0, asking = false;
+  let events = [], tab = 'today', open = null, opened = 0, sums = {}, sumAt = {}, hist = {}, polled = {}, bad = {}, busy = false, fullAt = 0, anchors = {}, logs = {}, cache = {}, sure = .9, scans = {}, scanMsg = '', busyShot = false, view = 'tip', openG = {}, seen = {}, demo = null, gotAt = 0, press = 0, asking = false;
   const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch { } };
-  logs = store('kr-log') || {}; mine = store('kr-line') || {}; sure = [.8, .9, .95].includes(store('kr-sure')) ? store('kr-sure') : .9;
+  logs = store('kr-log') || {}; sure = [.9, .95, .99].includes(store('kr-sure')) ? store('kr-sure') : .9;
   const ymd = d => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'), day = o => { const d = new Date(); d.setDate(d.getDate() + o); return d; };
   const time = t => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   // US-Spiele laufen nachts: ein Spieltag geht hier bis 8 Uhr morgens
@@ -64,7 +64,7 @@
     const row = e => `<button class="m" data-id="${esc(e.id)}"><time class="${live(e) ? 'lv' : ''}" data-clock="${esc(e.id)}">${esc(clock(e))}</time><span><span>${crest(e.home)}${esc(e.home.name)}</span><span>${crest(e.away)}${esc(e.away.name)}</span></span><b>${e.state === 'pre' || off(e) ? '' : e.home.score + '<br>' + e.away.score}</b><i>›</i></button>`;
     const rank = e => live(e) ? 0 : e.state === 'pre' ? 1 : 2;
     const html = Object.keys(LEAGUES).map(k => [k, M.filter(e => e.lg === k)]).filter(x => x[1].length).map(([k, g]) => `<div class="lg">${esc(LEAGUES[k])}</div><div class="list">${g.sort((a, b) => rank(a) - rank(b) || a.t - b.t).map(row).join('')}</div>`).join('')
-      || `<p class="note">${q ? 'Nichts gefunden.' : tab === 'live' ? 'Gerade läuft kein Spiel. Die meisten US-Spiele laufen nachts zwischen 1 und 6 Uhr.' : 'Keine Spiele gefunden.'}</p>`;
+      || `<p class="empty">${q ? 'Nichts gefunden.' : tab === 'live' ? 'Gerade läuft kein Spiel. Die meisten US-Spiele laufen nachts zwischen 1 und 6 Uhr.' : 'Keine Spiele gefunden.'}</p>`;
     const out = html + '<div class="lg">Testspiel im Zeitraffer</div><div class="list"><button class="m" data-id="1"><time>Test</time><span><span>Atlanta – Chicago vom 29.12.</span></span><b></b><i>›</i></button></div>', key = out.replace(/data-clock[^<]*</g, '');
     if (list.h !== key) { list.h = key; $('games').innerHTML = out; }
   }
@@ -72,13 +72,13 @@
   const loading = {};
   function league(lg) { return hist[lg] && Date.now() - hist[lg].got < 108e5 ? hist[lg] : loading[lg] ||= build(lg).finally(() => delete loading[lg]); }
   async function build(lg) {
-    const key = new URL('data/' + lg, location.href).href; let box = null, h = hist[lg]; try { box = await caches.open('korb-radar-data-1'); if (!h) { const r = await box.match(key); if (r) h = await r.json(); } } catch { }
+    const key = new URL('data/' + lg, location.href).href; let box = null, h = hist[lg]; try { box = await caches.open('korb-radar-data-2'); if (!h) { const r = await box.match(key); if (r) h = await r.json(); } } catch { }
     if (!h?.rows) h = await get('hist/' + lg + '.json');
     const by = Object.fromEntries(h.rows.map(r => [r[11], r])), names = h.names || {}, from = h.at - 1728e5, now = Date.now(), jobs = [];
     if (now - h.at > 108e5) {
       const days = Math.ceil((now - from) / 864e5);
-      if (days <= 14) for (let i = days; i >= 0; i--) jobs.push(async () => (await board(lg, ymd(day(-i)))).events || []);
-      else { const d = new Date(from); d.setDate(1); for (; d <= now; d.setMonth(d.getMonth() + 1)) { const m = ymd(d).slice(0, 6); jobs.push(async () => { let ev = []; for (let p = 1; p < 5; p++) { const x = (await get(`${API}${lg}/scoreboard?limit=1000&page=${p}&dates=${m}${col(lg) ? '&groups=50' : ''}`)).events || []; ev = ev.concat(x); if (x.length < 1000) break; } return ev; }); } }
+      if (days <= 14 || col(lg)) for (let i = days; i >= 0; i--) jobs.push(async () => (await board(lg, ymd(day(-i)))).events || []);
+      else { const d = new Date(from); d.setDate(1); for (; d <= now; d.setMonth(d.getMonth() + 1)) { const m = ymd(d).slice(0, 6); jobs.push(async () => { return (await get(`${API}${lg}/scoreboard?limit=1000&dates=${m}`)).events || []; }); } }
       let ok = 0; const q = jobs.slice(); await Promise.all([0, 1, 2, 3].map(async () => { while (q.length) { const j = q.shift(); try { for (const raw of await j()) { let r = null; try { r = Data.result(raw, lg); } catch { } if (r) { names[r[1]] = r[9]; names[r[2]] = r[10]; by[r[11]] = r.slice(0, 9).concat(0, 0, r[11]); } } ok++; } catch { } } }));
       h = { rows: Object.values(by).filter(r => r[0] > now - 420 * 864e5), names, at: ok === jobs.length ? now : h.at };
       if (ok === jobs.length && box) try { await box.put(key, new Response(JSON.stringify(h))); } catch { }
@@ -86,8 +86,8 @@
     return hist[lg] = { ...h, got: now, matches: h.rows.map(Data.match) };
   }
   async function show(id) {
-    open = id; opened++; $('home').hidden = true; $('match').hidden = false; scrollTo(0, 0); $('body').innerHTML = '<p class="note">Spiel wird geladen …</p>'; $('lname').textContent = '';
-    if (isDemo(id)) try { await startDemo(); } catch { $('body').innerHTML = '<div class="warn">Das Testspiel ließ sich nicht laden.</div>'; return; }
+    open = id; opened++; scanMsg = ''; if (show.last !== id) { view = 'tip'; openG = {}; } show.last = id; $('home').hidden = true; $('match').hidden = false; scrollTo(0, 0); $('body').innerHTML = '<p class="empty">Spiel wird geladen …</p>'; $('lname').textContent = '';
+    if (isDemo(id)) try { await startDemo(); } catch { $('body').innerHTML = '<section class="msg">Das Testspiel ließ sich nicht laden.</section>'; return; }
     if (open === id) await detail(true);
   }
   // Detaildaten: Ticker, Vor-Spiel- und Live-Linie; Stand und Uhr sind hier oft frischer als in der Liste
@@ -105,7 +105,6 @@
     }
     let h; try { h = e0.demo ? demo.hist : await league(e0.lg); } catch { h = null; }
     const e = find(id); if (run !== opened || open !== id || !e) return;
-    if (!first && document.activeElement?.closest?.('#rest input')) { head(e); mineCalc(e, h); return; } // beim Tippen nicht dazwischenfunken
     render(e, h || { matches: [], names: {} }, !h);
   }
 
@@ -126,8 +125,8 @@
   function compute(e, h) {
     const o = e.odds?.pre, ck = h.matches.length + JSON.stringify(o || 0); let c = cache[e.id]; if (!c || c.ck !== ck) c = cache[e.id] = { ck, pre: Engine.predict(h.matches, e.home.id, e.away.id, e.t, e.lg, { neutral: e.neutral, odds: o }) };
     const pre = c.pre; if (!live(e)) return { pre, r: Engine.before(pre), now: false };
-    const L = LG(e), sec = shown(e), ot = e.period > L.per, left = ot ? sec / 60 : (L.per - e.period) * L.len + Math.min(L.len, sec / 60), T = e.home.score + e.away.score, fl = ot ? null : Data.flow(Data.plays(sums[e.id]), L, left), ok = fl && Math.abs(fl.T - T) <= 6, line = liveLine(e, T, pre);
-    return { pre, now: true, left, T, ot, line, fl: ok ? fl : null, r: Engine.live(pre, { left, ot, h: e.home.score, a: e.away.score, line: line?.x, lw: line?.w, ...(ok ? { poss: fl.poss, foul: fl.foul, l5: fl.l5 } : {}), like: ot ? null : similar(e, h, left) }) };
+    const L = LG(e), sec = shown(e), ot = e.period > L.per, left = ot ? sec / 60 : (L.per - e.period) * L.len + Math.min(L.len, sec / 60), T = e.home.score + e.away.score, fl = ot ? null : Data.flow(Data.plays(sums[e.id], e.home.id), L, left), ok = fl && Math.abs(fl.T - T) <= 6, line = liveLine(e, T, pre);
+    return { pre, now: true, left, T, ot, line, fl: ok ? fl : null, r: Engine.live(pre, { left, ot, h: e.home.score, a: e.away.score, line: line?.x, lw: line?.w, c: ok ? fl : null, inq: Math.min(L.len, sec / 60), like: ot ? null : similar(e, h, left) }) };
   }
   // Verlauf: alle 2 Spielminuten und bei jeder Analyse ein Eintrag
   function note(e, c, why) {
@@ -135,98 +134,109 @@
     A.push({ g, at: clock(e, 1).replace(' · noch', ''), sc: e.home.score + ':' + e.away.score, m: Math.round(c.r.mean), u: z.up?.x, n: z.un?.x, l: e.odds?.live?.total }); if (A.length > 40) A.shift();
     const ids = Object.keys(logs); if (ids.length > 25) delete logs[ids.find(i => i !== e.id)]; if (!e.demo) store('kr-log', logs);
   }
-  function lineCheck(e) { // Meldung, wenn die eigene Linie überschritten ist
-    const m = mine[e.id], T = e.home.score + e.away.score; if (!m || !(m.x > 0) || !live(e)) return; if (m.last != null && m.last < m.x && T > m.x) toast(`Über ${ln(m.x)} ist erreicht: ${T} Punkte`); m.last = T;
-  }
 
   // ---- Anzeige
+  const TABS = [['tip', 'Tipp'], ['per', 'Viertel'], ['sys', 'Systeme'], ['stat', 'Statistik']];
   function head(e) {
     $('lname').textContent = LEAGUES[e.lg]; $('mstate').textContent = e.demo ? 'Test' : live(e) ? 'Live' : off(e) ? 'Fällt aus' : e.done ? 'Beendet' : 'Geplant'; $('mstate').classList.toggle('dot', live(e));
     if (!$('head')) $('body').innerHTML = '<div id="head"></div><div id="act"></div><div id="rest"></div>';
-    const L = LG(e), n = Math.max(L.per, e.home.per.length, live(e) ? e.period : 0), on = e.state !== 'pre' && !off(e), cols = []; for (let i = 0; i < n; i++) { cols.push(i); if (L.per === 4 && i === 1) cols.push('H'); }
+    const on = e.state !== 'pre' && !off(e), team = t => `<div>${crest(t, 1)}<strong>${esc(t.short)}</strong></div>`;
+    const h = `<div class="sc">${team(e.home)}<div><big>${on ? e.home.score + ' : ' + e.away.score : e.tbd ? 'offen' : time(e.t)}</big>${live(e) ? `<div class="clock" data-clock="${esc(e.id)}" data-big="1">${esc(clock(e, 1))}</div>` : `<small>${esc(off(e) ? 'Fällt aus' : e.done ? 'Ende' : new Date(e.t).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' }))}</small>`}</div>${team(e.away)}</div>${on ? table(e) : ''}${live(e) && !e.demo ? '<div class="age" id="age"></div>' : ''}`;
+    const key = h.replace(/data-clock[^<]*</g, ''); if ($('head').dataset.k !== key) { $('head').dataset.k = key; $('head').innerHTML = h; }
+  }
+  // Punkte pro Abschnitt, laufender Abschnitt markiert
+  function table(e) {
+    const L = LG(e), n = Math.max(L.per, e.home.per.length, live(e) ? e.period : 0), cols = []; for (let i = 0; i < n; i++) { cols.push(i); if (L.per === 4 && i === 1) cols.push('H'); }
     const cur = i => live(e) && i === e.period - 1 ? ' class="now"' : '', half = t => t.per.length > 1 ? (t.per[0] || 0) + (t.per[1] || 0) : '–', P = t => cols.map(i => i === 'H' ? `<td>${half(t)}</td>` : `<td${cur(i)}>${t.per[i] != null && (!live(e) || i < e.period) ? `<b>${t.per[i]}</b>` : live(e) && i === e.period - 1 ? '<b>0</b>' : '–'}</td>`).join('');
-    const tr = t => `<tr><td>${crest(t)}</td>${P(t)}<td class="tt"><b>${t.score}</b></td></tr>`;
-    const h = `<div class="sc"><div>${crest(e.home, 1)}<strong>${esc(e.home.name)}</strong></div><div><big>${on ? e.home.score + ' : ' + e.away.score : e.tbd ? 'offen' : time(e.t)}</big>${on ? '' : `<small>${esc(off(e) ? 'Fällt aus' : new Date(e.t).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' }))}</small>`}</div><div>${crest(e.away, 1)}<strong>${esc(e.away.name)}</strong></div></div>`
-      + (live(e) ? `<div class="clock" style="text-align:center;margin:-6px 0 6px" data-clock="${esc(e.id)}" data-big="1">${esc(clock(e, 1))}</div>${e.demo ? '' : '<div class="age" id="age"></div>'}` : '')
-      + (on ? `<div class="sum">Punkte zusammen: <b>${e.home.score + e.away.score}</b></div><div class="box" style="margin-bottom:14px"><table class="qs"><tr><th>${live(e) && e.period <= L.per ? e.period + '/' + L.per : ''}</th>${cols.map(i => i === 'H' ? '<th>H</th>' : `<th${cur(i)}>${i < L.per ? i + 1 : 'VL'}</th>`).join('')}<th>Ges.</th></tr>${tr(e.home)}${tr(e.away)}</table></div>` : '');
-    const key = h.replace(/data-clock[^<]*</g, ''); if ($('head').dataset.k !== key) { $('head').dataset.k = key; $('head').innerHTML = h; } lineCheck(e);
+    const tr = t => `<tr><td>${esc(t.abbr)}</td>${P(t)}<td class="tt"><b>${t.score}</b></td></tr>`;
+    return `<table class="qs"><tr><th>${live(e) && e.period <= L.per ? e.period + '/' + L.per : ''}</th>${cols.map(i => i === 'H' ? '<th>H</th>' : `<th${cur(i)}>${i < L.per ? i + 1 : 'VL'}</th>`).join('')}<th>Ges.</th></tr>${tr(e.home)}${tr(e.away)}<tr><td>Zus.</td>${cols.map(i => { const a = i === 'H' ? +half(e.home) + +half(e.away) : (e.home.per[i] ?? NaN) + (e.away.per[i] ?? NaN); return `<td${i === 'H' ? '' : cur(i)}>${isFinite(a) ? a : '–'}</td>`; }).join('')}<td class="tt"><b>${e.home.score + e.away.score}</b></td></tr></table>`;
   }
   const fair = p => p > .005 ? 'faire Quote ' + num(1 / p) : '';
-  function tiles(r) {
-    const z = Engine.lines(r, sure), t = (k, w, x) => `<div class="${k}"><span>${w}</span>${x ? `<b>${ln(x.x)}</b><em>${pc(x.p)}</em><small>${fair(x.p)}</small>` : '<b>–</b><small>nicht mehr möglich</small>'}</div>`;
-    return `<div class="two">${t('ov', 'Über', z.up)}${t('un', 'Unter', z.un)}</div>`;
-  }
-  function mineCalc(e, h) {
-    if (!$('mx') || !h) return; const c = compute(e, h), x = parseFloat($('mx').value.replace(',', '.')), q = k => parseFloat($(k).value.replace(',', '.')); if (!(x > 0)) { $('mr').innerHTML = '<p class="note">Gib die Punktzahl ein, die bei Tipico steht.</p>'; return; }
-    // eigene Linie merken
-    mine[e.id] = { ...(mine[e.id] || {}), x, o: $('mo').value, u: $('mu').value }; const ids = Object.keys(mine); if (ids.length > 40) delete mine[ids.find(i => i !== e.id)]; if (!e.demo) store('kr-line', mine);
-    const p = Engine.over(c.r, x), up = p >= .5, b = Math.max(p, 1 - p), T = c.now ? c.T : 0, sd = up ? 'Über' : 'Unter';
-    const v = T > x ? `Über ${ln(x)} ist schon erreicht.` : b >= .9 ? `${sd} ${ln(x)}: starker Tipp` : b >= .7 ? `${sd} ${ln(x)}: wahrscheinlich` : b >= .58 ? `${sd} ${ln(x)}: nur leicht vorne` : 'Kein klarer Tipp, fast wie ein Münzwurf';
-    let s = `<div class="split"><i class="o" style="flex:${p}"></i><i class="u" style="flex:${1 - p}"></i></div><div class="two"><div class="ov${up && b >= .58 ? ' best' : ''}"><span>Über ${ln(x)}</span><b>${pc(p)}</b><small>${fair(p)}</small></div><div class="un${!up && b >= .58 ? ' best' : ''}"><span>Unter ${ln(x)}</span><b>${pc(1 - p)}</b><small>${fair(1 - p)}</small></div></div><p class="verd">${v}</p>`;
-    if (c.now && T < x) s += `<p class="note">Für Über fehlen noch ${Math.floor(x) + 1 - T} Punkte${c.left > 0 && !c.ot ? `, das sind ${ln((Math.floor(x) + 1 - T) / c.left)} pro Minute. Bisher fielen ${ln(T / Math.max(.5, prog(e)))} pro Minute` : ''}.</p>`;
-    for (const [w, k, y] of [['Über', 'mo', p], ['Unter', 'mu', 1 - p]]) if (q(k) > 1) s += `<p class="note">${w} zu ${num(q(k))}: ${y * q(k) >= 1 ? 'Die Quote liegt über der fairen Quote der App. Das kann auch heißen, dass die App falsch liegt.' : `im Schnitt ${num((1 - y * q(k)) * 10)} € Verlust pro 10 €.`}</p>`;
-    $('mr').innerHTML = s;
-  }
-  // Kommende Abschnitte: erwartete Punkte je Team und Tipps mit der gewählten Sicherheit
-  function roundsBox(e, c) {
-    const s = c.now ? { left: c.left, ot: c.ot, have: [e.home.per[e.period - 1] || 0, e.away.per[e.period - 1] || 0] } : null, R = Engine.rounds(c.pre, c.r, s); if (!R.length) return '';
-    return `<h2>${c.now ? 'So geht es weiter' : 'Punkte pro ' + (LG(e).per === 2 ? 'Halbzeit' : 'Viertel')}</h2><div class="box"><div class="rd hd"><span></span><b>${esc(e.home.abbr)}</b><b>${esc(e.away.abbr)}</b><b>Zus.</b></div>${R.map(x => { const z = Engine.lines(x.r, sure); return `<div class="rd"><span>${part(e, x.p)}${x.run ? '<small>läuft, Stand am Ende</small>' : ''}</span><b>${Math.round(x.h)}</b><b>${Math.round(x.a)}</b><b class="z">${Math.round(x.r.m)}</b><p>${Math.round(sure * 100)} %: ${z.up ? `<span class="up">Über ${ln(z.up.x)}</span>` : ''}${z.up && z.un ? ' · ' : ''}${z.un ? `<span class="bl">Unter ${ln(z.un.x)}</span>` : ''}</p></div>`; }).join('')}</div><p class="note">Große Zahlen: was die App am ehesten erwartet. Im Test lag sie pro Viertel im Schnitt um etwa 7 Punkte daneben, deshalb der Spielraum.</p>`;
-  }
-  // Letzte 5 Ergebnisse je Team
-  function form(e, h) {
-    const F = t => h.matches.filter(m => (m.h === t.id || m.a === t.id) && m.t < e.t - 36e5).sort((x, y) => y.t - x.t).slice(0, 5).map(m => ({ d: m.h === t.id ? m.hg - m.ag : m.ag - m.hg, T: m.hg + m.ag })), A = [F(e.home), F(e.away)]; if (!A[0].length || !A[1].length) return '';
-    return `<h2>Letzte 5 Spiele</h2><div class="box">${[e.home, e.away].map((t, i) => `<div class="fm"><strong>${crest(t)} ${esc(t.short)}</strong><div>${A[i].map(x => `<span><i class="${x.d > 0 ? 's' : 'n'}">${x.d > 0 ? 'S' : 'N'}</i><small>${x.d > 0 ? '+' : '−'}${Math.abs(x.d)}</small><small>${x.T}</small></span>`).join('')}</div></div>`).join('')}</div><p class="note">S = Sieg, N = Niederlage, darunter der Abstand und die Punkte zusammen. Links das neueste Spiel.</p>`;
-  }
-  function render(e, h, noHist, why) {
-    head(e); if (off(e)) { $('act').innerHTML = ''; $('rest').innerHTML = '<div class="warn">Dieses Spiel findet nicht statt oder ist verschoben.</div>'; return; }
-    const c = compute(e, h), { pre, r, now } = c; note(e, c, why);
-    if (e.done) $('act').innerHTML = e.demo ? '<button class="go" id="again">Testspiel neu starten</button>' : ''; else if (!$('go')) $('act').innerHTML = '<button class="go" id="go">Jetzt analysieren</button><div id="steps"></div>';
-    let H = ''; const T = e.home.score + e.away.score, o = e.odds, lv = o?.live;
-    if (e.demo) H += '<div class="warn">Testspiel: echter Spielverlauf vom 29.12.2026, 30-mal so schnell. Die App kennt nur, was bis zu dieser Minute passiert ist. Live-Quoten gibt es im Test nicht.</div>';
-    if (detail.bad && !e.demo) H += '<div class="warn">Die neuesten Daten ließen sich gerade nicht laden. Du siehst den letzten Stand.</div>';
-    if (noHist) H += '<div class="warn">Frühere Ergebnisse dieser Liga ließen sich nicht laden. Die Prognose ist deshalb ungenauer.</div>'; else if (Math.min(...pre.sample) < 5) H += `<div class="warn">Wenig Daten: ${pre.sample[0]} und ${pre.sample[1]} Spiele in dieser Saison. Diese Prognose ist unsicherer.</div>`;
-    if (e.done) { const z = Engine.lines(Engine.before(pre), .9); H += `<div class="sig say"><p style="color:var(--mut)">Prognose vor dem Spiel</p><div class="big">${Math.round(pre.t)} Punkte</div><p>Gefallen sind <b>${T}</b>. ${T > z.up.x && T < z.un.x ? '<b class="ok">Beide 90-%-Tipps waren richtig</b>' : '<b class="no">Ein 90-%-Tipp war falsch</b>'} (Über ${ln(z.up.x)} und Unter ${ln(z.un.x)}).</p></div>`; }
-    else {
-      H += `<div class="sig say" id="res"><p style="color:var(--mut)">${now ? 'Live-Prognose, läuft automatisch mit' : 'Prognose vor dem Spiel'}</p><div class="big">Etwa ${Math.round(r.mean)} Punkte am Ende</div><p>Diese Tipps haben laut App ${Math.round(sure * 100)} % Chance:</p>${tiles(r)}<div class="seg" role="group" aria-label="Sicherheit">${[.8, .9, .95].map(x => `<button data-sure="${x}" aria-pressed="${x === sure}">${Math.round(x * 100)} %</button>`).join('')}</div>${r.q > .1 && r.q < .999 ? `<p>Verlängerung möglich: ${pc(r.q)}. Sie ist eingerechnet.</p>` : r.q >= .999 ? '<p>Es geht in die Verlängerung.</p>' : ''}</div>`;
-      H += roundsBox(e, c);
-      const m = mine[e.id], x0 = m?.x || lv?.total || o?.pre?.total || Math.floor(r.mean) + .5;
-      H += `<h2>Deine Linie bei Tipico</h2><div class="box" style="padding:12px 14px"><div class="step"><button id="mm" aria-label="Linie niedriger">−</button><input id="mx" inputmode="decimal" aria-label="Punktzahl für Über/Unter" value="${ln(x0)}"><button id="mp" aria-label="Linie höher">+</button></div><div id="mr"></div><div class="ouq"><label>Quote für Über<input id="mo" inputmode="decimal" placeholder="z. B. 1,85" value="${esc(m?.o || '')}"></label><label>Quote für Unter<input id="mu" inputmode="decimal" placeholder="z. B. 1,85" value="${esc(m?.u || '')}"></label></div><p class="note">Tipico gibt seine Quoten nicht an andere Apps weiter. Tippe die Zahl deshalb hier ein. Die Prozente laufen dann live mit.</p></div>`;
-      const s = seen[e.id], ch = now && s?.old != null && s.old !== lv?.total ? lv.total - s.old : 0, odd = x => x > 1 ? num(x) : '–';
-      H += `<h2>Quote vom Buchmacher${now ? ', live' : ''}</h2>`;
-      if (now && lv) H += `<div class="box"><div class="r lv"><span>Linie jetzt<small>${esc(o.by)}, USA, nicht Tipico. ${!c.line ? 'Schon älter, zählt nicht mit' : c.line.age == null ? 'Alter unbekannt' : c.line.age < 1 ? 'Gerade erst geändert' : 'Geändert vor ' + Math.round(c.line.age) + ' Spielminuten'}</small></span><b></b><b>${ln(lv.total)}${ch ? ` <span class="${ch > 0 ? 'up' : 'dn'}">${ch > 0 ? '▲' : '▼'}</span>` : ''}</b></div><div class="r lv"><span>Quote Über / Unter</span><b class="up">${odd(lv.ov)}</b><b style="color:var(--blue)">${odd(lv.un)}</b></div>${o.pre?.total ? `<div class="r lv"><span>Linie vor dem Spiel</span><b></b><b>${ln(o.pre.total)}</b></div>` : ''}</div><p class="note">Diese Linie kommt nur alle paar Spielminuten neu. Die Prognose der App oben läuft etwa alle 10 Sekunden mit.</p>`;
-      else if (o?.pre?.total) H += `<div class="box"><div class="r lv"><span>${now ? 'Linie vor dem Spiel' : 'Linie'}<small>${esc(o.by)}, USA, nicht Tipico</small></span><b></b><b>${ln(o.pre.total)}</b></div>${o.pre.ov > 1 ? `<div class="r lv"><span>Quote Über / Unter</span><b class="up">${odd(o.pre.ov)}</b><b style="color:var(--blue)">${odd(o.pre.un)}</b></div>` : ''}</div>${now ? '<p class="note">Für dieses Spiel kommt gerade keine Live-Quote.</p>' : ''}`;
-      else H += '<p class="note">Für dieses Spiel liefert die Datenquelle keine Quote. Die App rechnet mit den Ergebnissen der Teams.</p>';
-      const w = Math.max(1, Math.round(r.sd * .42)), mid = Math.floor(r.m) + .5, rows = []; for (let i = -4; i <= 4; i++) { const x = mid + i * w; if (x > r.T) rows.push(x); }
-      if (rows.length) H += `<h2>Alle Linien</h2><div class="box"><div class="ld hd"><span>Linie</span><span></span><b>Über</b><b>Unter</b></div>${rows.map(x => { const p = Engine.over(r, x); return `<div class="ld"><span>${ln(x)}</span><div class="split"><i class="o" style="flex:${p}"></i><i class="u" style="flex:${1 - p}"></i></div><b>${pc(p)}</b><b>${pc(1 - p)}</b></div>`; }).join('')}</div>`;
+  const state = (e, c) => c.now ? { left: c.left, ot: c.ot, have: [e.home.per[e.period - 1] || 0, e.away.per[e.period - 1] || 0] } : null;
+
+  // ---- Screenshot: alle Linien aus dem Bild laufend mit dem aktuellen Stand bewerten
+  function judge(e, c) {
+    const S = scans[e.id]; if (!S) return []; const R = Engine.rounds(c.pre, c.r, state(e, c)), L = LG(e), out = [];
+    for (const x of S.rows) {
+      let r = null, w = ''; if (x.kind === 'game') { r = c.r; if (Math.abs(x.x - r.mean) > Math.max(12, 5.5 * r.sd) && x.x > r.T || x.x < r.T * .6) continue; }
+      else if (x.kind === 'period') { const n = x.per > 10 ? (L.per === 2 ? x.per - 10 : 0) : x.per, z = R.find(z => z.p === n); if (!z || Math.abs(x.x - z.r.m) > 45) continue; r = z.r; w = part(e, n) + ': '; } else continue;
+      const p = Engine.over(r, x.x), done = r.T > x.x; for (const [k, q, y] of [['Über', x.ov, p], ['Unter', x.un, 1 - p]]) if (q || !x.ov && !x.un) out.push({ t: `${w}${k} ${ln(x.x)}`, k, q, p: y, done });
     }
-    if (now && c.fl && prog(e) > 5) H += `<h2>Tempo</h2><div class="box"><div class="r lv"><span>Punkte pro Minute</span><b></b><b>${ln(T / prog(e))}</b></div><div class="r lv"><span>In den letzten 5 Minuten</span><b></b><b>${ln(c.fl.l5 / 5)}</b></div><div class="r lv"><span>Erwartet vor dem Spiel</span><b></b><b>${ln(pre.t / (LG(e).per * LG(e).len))}</b></div></div>`;
-    H += form(e, h);
-    const W = r.ways, act = W.filter(x => !x.off); if (!e.done) H += `<h2>20 Systeme</h2><p class="note">So viele Punkte am Ende erwartet jedes einzelne System${now ? ' mit dem Stand von jetzt' : ''}. ${act.length} sind gerade aktiv. ${now ? 'Am stärksten zählen der Stand, die Restzeit und die Linie vom Buchmacher.' : pre.systems[10].off ? '' : 'Am stärksten zählt die Buchmacher-Linie, weil sie im Test am besten war.'}</p><div class="box">${W.map(x => `<div class="r ws"><span>${esc(x.name)}</span>${x.off ? `<small style="grid-column:2/-1;text-align:right">${x.later ? 'erst im Spiel' : x.name === 'Verlängerung' ? 'unwahrscheinlich' : 'keine Daten'}</small>` : `<b>${Math.round(x.t)}</b><b class="${x.t > r.mean + 1 ? 'up' : x.t < r.mean - 1 ? 'dn' : ''}">${Math.abs(x.t - r.mean) <= 1 ? 'gleich' : x.t > r.mean ? 'höher' : 'tiefer'}</b>`}</div>`).join('')}</div>`;
-    const A = (logs[e.id] || []).slice(-10).reverse(); if (A.length && (live(e) || e.done)) H += `<h2>So hat sich die Prognose geändert</h2><div class="box">${A.map(x => `<div class="r lv"><span>${esc(x.at)}<small>Stand ${esc(x.sc)}${x.l ? ', Live-Linie ' + ln(x.l) : ''}</small></span><b>${x.m}</b><small style="text-align:right">${x.u ? ln(x.u) : '–'}<br>${x.n ? ln(x.n) : '–'}</small></div>`).join('')}</div><p class="note">Mitte: erwartete Punkte. Rechts: 90-%-Linien für Über und Unter.</p>`;
-    if (!live(e) && !e.demo) {
-      const key = e.id + h.matches.length, past = render.k === key ? render.v : h.matches.filter(m => m.t < Math.min(e.t, Date.now())).sort((a, b) => b.t - a.t).slice(0, 10).map(m => { const p = Engine.predict(h.matches, m.h, m.a, m.t, e.lg, { neutral: m.n }), z = Engine.lines(Engine.before(p), .9), T = m.hg + m.ag; return { m, T, t: p.t, z, ok: (T > z.up.x) + (T < z.un.x) }; }); render.k = key; render.v = past;
-      if (past.length) H += `<h2>Verlauf: ${past.reduce((a, x) => a + x.ok, 0)} von ${past.length * 2} Tipps richtig</h2><p class="note">Die letzten Spiele dieser Liga, nachgerechnet mit Daten von vor dem Spiel und ohne Quoten. Je Spiel ein 90-%-Tipp für Über und einer für Unter.</p><div class="box">${past.map(x => `<div class="r lv"><span>${esc(h.names[x.m.h])} – ${esc(h.names[x.m.a])}<small>Über ${ln(x.z.up.x)}, Unter ${ln(x.z.un.x)}</small></span><b>${x.T}</b><b class="${x.ok === 2 ? 'ok' : 'no'}">${x.ok} von 2</b></div>`).join('')}</div>`;
-    }
-    H += '<p class="note">Das sind Schätzungen. 90 % heißt: 1 von 10 Tipps geht trotzdem schief. Schau nach, ob bei deinem Anbieter die Verlängerung mitzählt. Hier zählt sie mit.</p>';
-    if (render.h === H && $('rest').firstChild) return; render.h = H; $('rest').innerHTML = H;
-    if ($('mx')) { const calc = () => { if (mine[e.id]) delete mine[e.id].last; mineCalc(find(e.id) || e, h); }, mv = d => { const x = parseFloat($('mx').value.replace(',', '.')) || r.mean; $('mx').value = ln(Math.max(.5, Math.floor(x) + .5 + d)); calc(); }; $('mx').oninput = $('mo').oninput = $('mu').oninput = calc; $('mm').onclick = () => mv(-1); $('mp').onclick = () => mv(1); const had = !!mine[e.id]; mineCalc(e, h); if (!had) delete mine[e.id]; }
+    return out.sort((a, b) => b.p - a.p);
+  }
+  function shotBox(e, c) {
+    const btn = `<div class="up2"><label class="go">Screenshot prüfen<input type="file" accept="image/*" data-shot="1" hidden></label>${navigator.clipboard?.read ? '<button class="go alt" data-paste="1">Einfügen</button>' : ''}</div>`;
+    if (scanMsg) return btn + `<section class="msg">${esc(scanMsg)}</section>`; const S = scans[e.id]; if (!S) return btn;
+    const A = judge(e, c), O = A.filter(x => !x.done), b = O[0]; if (!b) return btn + '<section class="msg">Im letzten Screenshot steht keine offene Über/Unter-Linie zu diesem Spiel mehr. Mach einen neuen.</section>';
+    const V = O.filter(x => x.q && x.p >= .55 && x.p * x.q > 1.03).sort((x, y) => y.p * y.q - x.p * x.q)[0], age = Math.round((Date.now() - S.at) / 6e4);
+    const word = b.p >= .95 ? 'Sehr sicher' : b.p >= .85 ? 'Sicher' : b.p >= .7 ? 'Wahrscheinlich' : 'Unsicher, besser lassen';
+    return btn + `<section class="best ${b.p >= .85 ? 'good' : b.p < .7 ? 'weak' : ''}"><small>Sicherster Tipp aus deinem Screenshot</small><h2>${esc(b.t)}</h2><div class="pq"><strong>${pc(b.p)}</strong><span>${word}${b.q ? `<br>Quote ${num(b.q)}, fair wäre ${num(1 / b.p)}` : ''}</span></div>${b.q ? `<p>${b.p * b.q >= 1 ? 'Die Quote liegt über der fairen Quote der App.' : `Auf Dauer ${num((1 - b.p * b.q) * 10)} € Verlust pro 10 €, trotz der hohen Chance.`}</p>` : ''}</section>`
+      + (V && V !== b ? `<section class="msg"><b>${esc(V.t)}</b> zahlt laut App am besten: ${pc(V.p)} bei Quote ${num(V.q)}. Weicht die App so vom Wettanbieter ab, liegt oft die App falsch.</section>` : '')
+      + `<section><h3>Alle Linien aus dem Bild</h3>${A.map(x => `<div class="ln"><span>${esc(x.t)}</span><small>${x.q ? num(x.q) : ''}</small><b class="${x.done ? 'mut' : x.p >= .85 ? 'ok' : ''}">${x.done ? (x.k === 'Über' ? 'erreicht' : 'verloren') : pc(x.p)}</b></div>`).join('')}<p class="note">Die Prozente laufen live weiter. Die Quoten sind von ${age < 1 ? 'gerade eben' : 'vor ' + age + ' Min.'}, sie ändern sich bei Tipico ständig.</p></section>`;
+  }
+  async function shot(file) {
+    if (!file || busyShot) return; busyShot = true; const from = open, say = t => { scanMsg = t; if (open) { const e = find(open), h = e?.demo ? demo.hist : hist[e?.lg]; if (e && h) render(e, h, false); } else { $('shotmsg').textContent = t; $('shotmsg').hidden = !t; } };
+    try {
+      say('Bild wird gelesen … Beim ersten Mal dauert es etwas länger.'); let text; try { text = await Scan.read(file); } catch { say('Das Bild ließ sich nicht lesen. Prüfe dein Internet und versuche es noch einmal.'); return; }
+      const pool = events.filter(e => !off(e) && !e.done).sort((a, b) => live(b) - live(a) || a.t - b.t), G = Scan.games(text, pool), cur = open && find(open); if (open !== from) { scanMsg = ''; return; }
+      const e = cur && (G.includes(cur) || !G.length) ? cur : G.length === 1 || G.length && !cur ? G[0] : null;
+      if (!e) { say(G.length ? 'Im Bild sind mehrere Spiele. Öffne eins davon und wähle den Screenshot dann noch einmal.' : 'Ich konnte das Spiel im Bild nicht erkennen. Öffne es in der Liste und wähle den Screenshot dort.'); return; }
+      const rows = Scan.parse(text, [e.home, e.away]), use = rows.filter(r => r.kind !== 'other');
+      if (!use.length) { say('Im Bild habe ich keine Über/Unter-Linie gefunden. Zeig im Screenshot die Liste „Über/Unter“ mit Punktzahl und Quote.'); return; }
+      scans[e.id] = { rows: use, at: Date.now() }; scanMsg = ''; $('shotmsg').hidden = true; view = 'tip'; if (cur !== e) location.hash = 'm-' + e.id; else await detail(true, true);
+    } finally { busyShot = false; }
   }
 
-  // ---- Knopf: frische Daten holen, die 20 Schritte zeigen, Ergebnis eintragen
-  async function analyse() {
-    const run = opened, b = $('go'); document.activeElement?.blur?.(); b.disabled = true; b.textContent = 'Neueste Daten werden geladen …';
-    try {
-      if (!isDemo(open)) await detail(false, true); const e = find(open); if (run !== opened || !e) return;
-      let h; try { h = e.demo ? demo.hist : await league(e.lg); } catch { h = { matches: [], names: {} }; } if (run !== opened) return; if (e.done || off(e)) return render(e, h);
-      const S = compute(e, h).r.ways; b.textContent = '20 Schritte laufen …'; const box = $('steps'); box.innerHTML = '<div class="box steps"></div>'; let i = 0;
-      for (const s of S) { if (run !== opened) return; box.firstChild.insertAdjacentHTML('beforeend', `<div class="r"><span>${++i}. ${esc(s.name)}</span><b>${s.off ? '–' : Math.round(s.t) + ' Punkte'}</b></div>`); await wait(90); }
-      await wait(500); if (run !== opened) return; box.innerHTML = ''; const n = find(open); if (n) render(n, h, !h.matches.length, 'Analyse'); $('res')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
-    } finally { if (run === opened && $('go')) { $('go').disabled = false; $('go').textContent = 'Neu analysieren'; } }
+  // ---- Reiter
+  function tipTab(e, c) {
+    const { r, now, pre } = c, o = e.odds, lv = o?.live, odd = x => x > 1 ? num(x) : '–'; let H = '';
+    if (e.done) { const z = Engine.lines(Engine.before(pre), .9), T = c.T0; return `<section class="ans"><small>Prognose vor dem Spiel</small><h2>${Math.round(pre.t)} Punkte</h2><p>Gefallen sind ${T}. ${T > z.up.x && T < z.un.x ? '<b class="ok">Beide 90-%-Tipps waren richtig</b>' : '<b class="no">Ein 90-%-Tipp war falsch</b>'} (Über ${ln(z.up.x)}, Unter ${ln(z.un.x)}).</p></section>`; }
+    if (!e.demo) H += shotBox(e, c);
+    const z = Engine.lines(r, sure), t = (k, w, x) => `<div class="${k}"><span>${w}</span>${x ? `<b>${ln(x.x)}</b><small>${pc(x.p)}, ${fair(x.p)}</small>` : '<b>–</b><small>nicht mehr möglich</small>'}</div>`;
+    H += `<section class="ans"><small>${now ? 'Live-Prognose' : 'Prognose vor dem Spiel'}</small><h2>${Math.round(r.mean)} Punkte</h2><p>erwartet die App am Ende. ${r.q > .1 && r.q < .999 ? `Verlängerung: ${pc(r.q)}, ist eingerechnet.` : r.q >= .999 ? 'Es geht in die Verlängerung.' : ''}</p><div class="seg" role="group" aria-label="Sicherheit">${[.9, .95, .99].map(x => `<button data-sure="${x}" aria-pressed="${x === sure}">${Math.round(x * 100)} %</button>`).join('')}</div><div class="two">${t('ov', 'Über', z.up)}${t('un', 'Unter', z.un)}</div><p class="note">${sure === .99 ? 'Fast sicher, aber Wettanbieter zahlen dafür kaum etwas.' : `Diese beiden Tipps haben je ${Math.round(sure * 100)} % Chance.`}</p></section>`;
+    const s = seen[e.id], ch = now && lv && s?.old != null && s.old !== lv.total ? lv.total - s.old : 0;
+    if (now && lv) H += `<section><h3>Buchmacher live</h3><div class="ln"><span>Linie</span><small>${ch ? (ch > 0 ? 'gestiegen' : 'gefallen') : ''}</small><b>${ln(lv.total)}</b></div><div class="ln"><span>Über / Unter</span><small></small><b>${odd(lv.ov)} / ${odd(lv.un)}</b></div>${o.pre?.total ? `<div class="ln"><span>Vor dem Spiel</span><small></small><b>${ln(o.pre.total)}</b></div>` : ''}<p class="note">${esc(o.by)} aus den USA, nicht Tipico. ${!c.line ? 'Diese Linie ist schon älter und zählt gerade nicht mit.' : c.line.age == null ? 'Kommt nur alle paar Spielminuten neu.' : c.line.age < 1 ? 'Gerade erst geändert.' : 'Geändert vor ' + Math.round(c.line.age) + ' Spielminuten.'}</p></section>`;
+    else if (o?.pre?.total) H += `<section><h3>Buchmacher vor dem Spiel</h3><div class="ln"><span>Linie</span><small></small><b>${ln(o.pre.total)}</b></div>${o.pre.ov > 1 ? `<div class="ln"><span>Über / Unter</span><small></small><b>${odd(o.pre.ov)} / ${odd(o.pre.un)}</b></div>` : ''}<p class="note">${esc(o.by)} aus den USA, nicht Tipico.</p></section>`;
+    const w = Math.max(1, Math.round(r.sd * .42)), mid = Math.floor(r.m) + .5, rows = []; for (let i = -5; i <= 5; i++) { const x = mid + i * w; if (x > r.T) rows.push(x); }
+    if (rows.length) H += `<section><h3>Alle Linien</h3><div class="ld hd"><span>Linie</span><span></span><b>Über</b><b>Unter</b></div>${rows.map(x => { const p = Engine.over(r, x); return `<div class="ld"><span>${ln(x)}</span><div class="split"><i class="o" style="flex:${p}"></i><i class="u" style="flex:${1 - p}"></i></div><b>${pc(p)}</b><b>${pc(1 - p)}</b></div>`; }).join('')}</section>`;
+    return H;
+  }
+  function perTab(e, c) {
+    const R = e.done ? [] : Engine.rounds(c.pre, c.r, state(e, c)); if (!R.length) return `<section class="msg">${e.done ? 'Das Spiel ist zu Ende. Die Punkte pro Abschnitt stehen oben.' : 'Es kommt kein reguläres Viertel mehr.'}</section>`;
+    return R.map(x => { const z = Engine.lines(x.r, sure), t = (k, w, y) => `<div class="${k}"><span>${w}</span>${y ? `<b>${ln(y.x)}</b><small>${pc(y.p)}</small>` : '<b>–</b>'}</div>`; return `<section><h3>${part(e, x.p)}${x.run ? ', läuft gerade' : ''}</h3><div class="rd"><div><span>${esc(e.home.abbr)}</span><b>${Math.round(x.h)}</b></div><div><span>${esc(e.away.abbr)}</span><b>${Math.round(x.a)}</b></div><div><span>Zusammen</span><b>${Math.round(x.r.m)}</b></div></div><div class="two sm">${t('ov', 'Über', z.up)}${t('un', 'Unter', z.un)}</div></section>`; }).join('') + `<p class="note">Erwartete Punkte am Ende des Abschnitts, darunter Tipps mit ${Math.round(sure * 100)} % Chance. Im Schnitt liegt die App pro Viertel etwa 7 Punkte daneben.</p>`;
+  }
+  const WHAT = ['Wie viele Angriffe es gibt', 'Wie gut geworfen wird', 'Wie die Teams sonst spielen', 'Was im Spiel passiert', 'Was der Buchmacher erwartet'];
+  function sysTab(e, c) {
+    const { r } = c, on = r.subs.filter(x => !x.off).length, d = t => { const x = Math.round(t - r.mean); return x ? (x > 0 ? '+' : '−') + Math.abs(x) : '0'; };
+    return `<section class="ans"><small>5 große Systeme, ${r.subs.length} Fähigkeiten, ${on} davon aktiv</small><h2>${Math.round(r.mean)} Punkte</h2><p>ist das gemeinsame Ergebnis. Die Zahl daneben zeigt, wie weit ein System davon abweicht.</p></section>` + r.big.map((b, g) => { const S = r.subs.filter(x => x.g === g), n = S.filter(x => !x.off).length; return `<details data-g="${g}"${openG[g] ? ' open' : ''}><summary><span>${esc(b.name)}<small>${WHAT[g]}, ${S.length} Fähigkeiten</small></span><b>${b.off ? '–' : Math.round(b.t)}</b><i class="${b.off ? '' : b.t > r.mean + .5 ? 'ok' : b.t < r.mean - .5 ? 'bl' : ''}">${b.off ? '' : d(b.t)}</i></summary>${openG[g] ? S.map(x => `<div class="ln"><span>${esc(x.name)}</span><small>${x.off ? (x.later ? 'erst im Spiel' : 'keine Daten') : ''}</small><b>${x.off ? '–' : Math.round(x.t)}</b></div>`).join('') : ''}</details>`; }).join('') + '<p class="note">Jede Fähigkeit zeigt, wie viele Punkte sie allein erwarten würde. Wie stark sie zählt, wurde an über 14.000 NBA-, WNBA- und College-Spielen seit 2015 geeicht. Was nichts brachte, zählt fast nichts. Vor dem Spiel zählt die Buchmacher-Linie am meisten.</p>';
+  }
+  function statTab(e, h, c) {
+    let H = ''; const T = e.home.score + e.away.score;
+    if (c.now && c.fl && prog(e) > 5) { const f = c.fl, w = (a, b) => b ? Math.round(a / b * 100) + ' %' : '–', l = (a, b) => `<div class="ln"><span>${a}</span><small></small><b>${b}</b></div>`; H += `<section><h3>Beide Teams zusammen</h3>${l('Punkte pro Minute', ln(T / prog(e)))}${l('Letzte 5 Minuten', ln(f.p5 / 5))}${l('Erwartet vor dem Spiel', ln(c.pre.t / (LG(e).per * LG(e).len)))}${l('Wurfquote', w(f.fgm, f.fga))}${l('Dreier', f.a3 ? `${f.m3} von ${f.a3}` : f.m3)}${l('Freiwürfe', `${f.ftm} von ${f.fta}`)}${l('Ballverluste', f.to)}${l('Fouls', f.fo)}${l('Führungswechsel', f.lc)}</section>`; }
+    const F = t => h.matches.filter(m => (m.h === t.id || m.a === t.id) && m.t < e.t - 36e5).sort((x, y) => y.t - x.t).slice(0, 5).map(m => ({ d: m.h === t.id ? m.hg - m.ag : m.ag - m.hg, T: m.hg + m.ag })), A = [F(e.home), F(e.away)];
+    if (A[0].length && A[1].length) H += `<section><h3>Letzte 5 Spiele</h3>${[e.home, e.away].map((t, i) => `<div class="fm"><strong>${esc(t.short)}</strong><div>${A[i].map(x => `<span><i class="${x.d > 0 ? 's' : 'n'}">${x.d > 0 ? 'S' : 'N'}</i><small>${x.d > 0 ? '+' : '−'}${Math.abs(x.d)}</small><small>${x.T}</small></span>`).join('')}</div></div>`).join('')}<p class="note">Darunter der Abstand und die Punkte zusammen. Links das neueste Spiel.</p></section>`;
+    const G = (logs[e.id] || []).slice(-10).reverse(); if (G.length && (live(e) || e.done)) H += `<section><h3>So hat sich die Prognose geändert</h3>${G.map(x => `<div class="ln"><span>${esc(x.at)}</span><small>${esc(x.sc)}</small><b>${x.m}</b></div>`).join('')}</section>`;
+    if (!live(e) && !e.demo) {
+      const key = e.id + h.matches.length, past = statTab.k === key ? statTab.v : h.matches.filter(m => m.t < Math.min(e.t, Date.now())).sort((a, b) => b.t - a.t).slice(0, 10).map(m => { const p = Engine.predict(h.matches, m.h, m.a, m.t, e.lg, { neutral: m.n }), z = Engine.lines(Engine.before(p), .9), T = m.hg + m.ag; return { m, T, z, ok: (T > z.up.x) + (T < z.un.x) }; }); statTab.k = key; statTab.v = past;
+      if (past.length) H += `<section><h3>Letzte Spiele der Liga: ${past.reduce((a, x) => a + x.ok, 0)} von ${past.length * 2} Tipps richtig</h3>${past.map(x => `<div class="ln"><span>${esc(h.names[x.m.h])} – ${esc(h.names[x.m.a])}<small class="bk">Über ${ln(x.z.up.x)}, Unter ${ln(x.z.un.x)}</small></span><small>${x.T}</small><b class="${x.ok === 2 ? 'ok' : 'no'}">${x.ok} von 2</b></div>`).join('')}<p class="note">90-%-Tipps, nachgerechnet nur mit Daten von vor dem Spiel und ohne Quoten.</p></section>`;
+    }
+    return H || '<section class="msg">Noch keine Zahlen.</section>';
+  }
+  function render(e, h, noHist, why) {
+    head(e); if (off(e)) { $('act').innerHTML = ''; $('rest').innerHTML = '<section class="msg">Dieses Spiel findet nicht statt oder ist verschoben.</section>'; return; }
+    const c = compute(e, h); c.T0 = e.home.score + e.away.score; note(e, c, why);
+    const bar = `<div class="tabs" role="group" aria-label="Ansicht">${TABS.map(([k, n]) => `<button data-view="${k}" aria-pressed="${view === k}">${k === 'per' && LG(e).per === 2 ? 'Halbzeit' : n}</button>`).join('')}</div>`; if ($('act').dataset.k !== bar) { $('act').dataset.k = bar; $('act').innerHTML = bar; }
+    let H = ''; if (e.demo) H += '<p class="info">Testspiel vom 29.12.2026, 30-mal so schnell. Die App kennt nur, was bis zu dieser Minute passiert ist.</p>' + (e.done ? '<button class="go full" id="again">Testspiel neu starten</button>' : '');
+    if (detail.bad && !e.demo) H += '<p class="info">Die neuesten Daten ließen sich gerade nicht laden. Du siehst den letzten Stand.</p>';
+    if (noHist) H += '<p class="info">Frühere Ergebnisse dieser Liga ließen sich nicht laden. Die Prognose ist deshalb ungenauer.</p>'; else if (Math.min(...c.pre.sample) < 5) H += `<p class="info">Wenig Daten: ${c.pre.sample[0]} und ${c.pre.sample[1]} Spiele in dieser Saison. Die Prognose ist unsicherer.</p>`;
+    H += view === 'per' ? perTab(e, c) : view === 'sys' ? sysTab(e, c) : view === 'stat' ? statTab(e, h, c) : tipTab(e, c);
+    H += '<p class="foot">Schätzungen, keine Garantie. Verlängerung zählt hier mit, prüfe das bei deinem Anbieter. Ab 18. Hilfe bei Spielsucht: 0800 1 372 700.</p>';
+    if (render.h === H && $('rest').firstChild) return; render.h = H; $('rest').innerHTML = H;
   }
 
   // ---- Testspiel: spielt einen echten Verlauf ab
   async function startDemo() {
-    if (!demo?.raw) { const raw = await get('demo.json'); demo = { raw, hist: { matches: raw.hist.rows.map(Data.match), names: raw.hist.names } }; } delete logs[1]; delete cache[1]; delete mine[1]; delete seen[1]; demo.el = 0; demo.rest = 0; stepDemo(0);
+    if (!demo?.raw) { const raw = await get('demo.json'); demo = { raw, hist: { matches: raw.hist.rows.map(Data.match), names: raw.hist.names } }; } delete logs[1]; delete cache[1]; delete seen[1]; demo.el = 0; demo.rest = 0; stepDemo(0);
   }
   function stepDemo(dt) {
     const d = demo.raw, S = d.event, L = Engine.LG[S.lg], full = L.per * L.len, was = Math.floor(demo.el / L.len + 1e-9); if (demo.rest > 0) demo.rest -= dt; else { demo.el = Math.min(full, demo.el + dt / 2); const p = Math.floor(demo.el / L.len + 1e-9); if (p > was && p < L.per) { demo.el = p * L.len; demo.rest = p === L.per / 2 ? 4 : 2; } }
@@ -238,7 +248,15 @@
 
   function route() { const m = location.hash.match(/^#m-(\d+)$/); if (m) show(m[1]); else { open = null; opened++; $('match').hidden = true; $('home').hidden = false; list(); } }
   $('games').onclick = ev => { const b = ev.target.closest('[data-id]'); if (b) location.hash = 'm-' + b.dataset.id; };
-  $('body').onclick = ev => { if (ev.target.id === 'go') analyse(); if (ev.target.id === 'again') show('1'); const s = ev.target.dataset?.sure; if (s) { sure = +s; store('kr-sure', sure); detail(true); } };
+  $('body').onclick = ev => {
+    const t = ev.target, d = t.dataset || {}, redo = () => { const e = find(open); if (e) render(e, (e.demo ? demo.hist : hist[e.lg]) || { matches: [], names: {} }, false); };
+    if (t.id === 'again') show('1'); if (d.sure) { sure = +d.sure; store('kr-sure', sure); redo(); } if (d.view) { view = d.view; redo(); } if (d.paste) paste();
+    const s = t.closest('summary'); if (s) { ev.preventDefault(); const g = s.parentNode.dataset.g; openG[g] = !openG[g]; redo(); }
+  };
+  document.addEventListener('change', ev => { if (ev.target.dataset?.shot) { const f = ev.target.files[0]; ev.target.value = ''; shot(f); } });
+  document.addEventListener('pointerdown', ev => { if (ev.target.closest?.('label.go,[data-paste]')) Scan.warm().catch(() => { }); }, { passive: true });
+  async function paste() { try { for (const it of await navigator.clipboard.read()) { const t = it.types.find(t => t.startsWith('image/')); if (t) return shot(await it.getType(t)); } toast('In der Zwischenablage ist kein Bild. Kopiere zuerst den Screenshot.'); } catch { toast('Einfügen wurde nicht erlaubt. Nimm „Screenshot prüfen“.'); } }
+  $('paste').onclick = paste; $('paste').hidden = !navigator.clipboard?.read;
   $('back').onclick = () => { location.hash = ''; }; $('reload').onclick = () => { $('count').textContent = 'Lädt …'; load(true); }; $('search').oninput = list;
   for (const k of ['live', 'today', 'tom']) $('t-' + k).onclick = () => { tab = k; list(); };
   addEventListener('hashchange', route); document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); update(); } });
@@ -250,13 +268,13 @@
   setInterval(async () => {
     const e = open && !isDemo(open) && find(open); if (!e || !live(e) || document.hidden) return;
     if ($('age')) $('age').textContent = gotAt ? 'Daten vor ' + Math.max(0, Math.round((Date.now() - gotAt) / 1000)) + ' s geholt' : '';
-    if ($('go')?.disabled) return;
+    if (busyShot) return;
     if (!asking && Date.now() - (sumAt[e.id] || 0) >= 5000) { asking = true; try { await detail(); } finally { asking = false; } return; }
     const h = hist[e.lg]; if (!h || Date.now() - press < 700) return;
-    if (document.activeElement?.closest?.('#rest input')) mineCalc(e, h); else render(e, h, false);
+    render(e, h, false);
   }, 1000);
   // Selbst-Update: neue Version auf dem Server -> neu laden, aber nicht mitten in Analyse oder Eingabe
-  let ver = null; async function update() { try { const v = (await get('version.json', true)).v; if (ver === null) ver = v; if (v !== ver && !$('go')?.disabled && !document.activeElement?.closest?.('input')) location.reload(); } catch { } }
+  let ver = null; async function update() { try { const v = (await get('version.json', true)).v; if (ver === null) ver = v; if (v !== ver && !busyShot && !document.activeElement?.closest?.('input')) location.reload(); } catch { } }
   update(); setInterval(() => { if (!document.hidden) update(); }, 12e4);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 }
