@@ -1,0 +1,632 @@
+[
+ {
+  "id": "401878730",
+  "at": "2026-12-30T20:09:22.734Z",
+  "liga": "English Premier League",
+  "kopf": "COV | Coventry City | 1 : 1 | 39:16 | BRE | Brentford",
+  "wappen": [
+   "Coventry City",
+   "Brentford"
+  ],
+  "antwort": "Vorteil Brentford",
+  "warn": "",
+  "haupt": "Haupttipp | Lieber nicht tippen | Hier ist gerade nichts sicher genug.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Brentford gewinnt",
+    "p": "44 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Brentford",
+    "p": "52 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 2,5",
+    "p": "85 %"
+   }
+  ],
+  "chancen": [
+   "22 %",
+   "33 %",
+   "44 %"
+  ]
+ },
+ {
+  "id": "401879187",
+  "at": "2026-12-30T20:09:23.626Z",
+  "liga": "English Premier League",
+  "kopf": "NEW | Newcastle United | 2 : 0 | 39:12 | NFO | Nottingham Forest",
+  "wappen": [
+   "Newcastle United",
+   "Nottingham Forest"
+  ],
+  "antwort": "Newcastle gewinnt",
+  "warn": "",
+  "haupt": "Haupttipp | Newcastle gewinnt | 90 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Newcastle gewinnt",
+    "p": "91 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Newcastle",
+    "p": "48 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 2,5",
+    "p": "85 %"
+   },
+   {
+    "frage": "Sicherster Tipp",
+    "tipp": "Newcastle verliert nicht (1X)",
+    "p": "98 %"
+   }
+  ],
+  "chancen": [
+   "91 %",
+   "7 %",
+   "2 %"
+  ]
+ },
+ {
+  "id": "401879188",
+  "at": "2026-12-30T20:09:24.520Z",
+  "liga": "English Premier League",
+  "kopf": "MAN | Manchester United | 1 : 0 | 39:18 | SUN | Sunderland",
+  "wappen": [
+   "Manchester United",
+   "Sunderland"
+  ],
+  "antwort": "Man Utd gewinnt wahrscheinlich",
+  "warn": "",
+  "haupt": "Haupttipp | Man Utd verliert nicht (1X) | 95 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Man Utd gewinnt",
+    "p": "81 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Man Utd",
+    "p": "55 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 1,5",
+    "p": "85 %"
+   }
+  ],
+  "chancen": [
+   "81 %",
+   "15 %",
+   "4 %"
+  ]
+ },
+ {
+  "id": "401879191",
+  "at": "2026-12-30T20:09:25.409Z",
+  "liga": "English Premier League",
+  "kopf": "FUL | Fulham | 1 : 1 | 39:13 | ARS | Arsenal",
+  "wappen": [
+   "Fulham",
+   "Arsenal"
+  ],
+  "antwort": "Klarer Vorteil Arsenal",
+  "warn": "",
+  "haupt": "Haupttipp | Lieber nicht tippen | Hier ist gerade nichts sicher genug.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Arsenal gewinnt",
+    "p": "52 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Arsenal",
+    "p": "58 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 2,5",
+    "p": "83 %"
+   }
+  ],
+  "chancen": [
+   "15 %",
+   "32 %",
+   "52 %"
+  ]
+ },
+ {
+  "id": "401879193",
+  "at": "2026-12-30T20:09:26.303Z",
+  "liga": "English Premier League",
+  "kopf": "CRY | Crystal Palace | 0 : 0 | 39:18 | BOU | AFC Bournemouth",
+  "wappen": [
+   "Crystal Palace",
+   "AFC Bournemouth"
+  ],
+  "antwort": "Vorteil Bournemouth",
+  "warn": "",
+  "haupt": "Haupttipp | Unter 3,5 Tore | 89 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Bournemouth gewinnt",
+    "p": "41 %"
+   },
+   {
+    "frage": "Erstes Tor",
+    "tipp": "Bournemouth",
+    "p": "49 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 0,5",
+    "p": "84 %"
+   }
+  ],
+  "chancen": [
+   "24 %",
+   "35 %",
+   "41 %"
+  ]
+ },
+ {
+  "id": "401878291",
+  "at": "2026-12-30T20:09:27.240Z",
+  "liga": "SPFL Premiership",
+  "kopf": "STJ | St Johnstone | 0 : 0 | 23:15 | HOM | Heart of Midlothian",
+  "wappen": [
+   "St Johnstone",
+   "Heart of Midlothian"
+  ],
+  "antwort": "Klarer Vorteil Hearts",
+  "warn": "",
+  "haupt": "Haupttipp | Über 0,5 Tore | 91 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Hearts gewinnt",
+    "p": "56 %"
+   },
+   {
+    "frage": "Erstes Tor",
+    "tipp": "Hearts",
+    "p": "62 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 0,5",
+    "p": "92 %"
+   }
+  ],
+  "chancen": [
+   "18 %",
+   "27 %",
+   "56 %"
+  ]
+ },
+ {
+  "id": "401878292",
+  "at": "2026-12-30T20:09:28.133Z",
+  "liga": "SPFL Premiership",
+  "kopf": "RAN | Rangers | 1 : 0 | 22:16 | DUN | Dundee",
+  "wappen": [
+   "Rangers",
+   "Dundee"
+  ],
+  "antwort": "Rangers gewinnt",
+  "warn": "",
+  "haupt": "Haupttipp | Rangers gewinnt | 99 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Rangers gewinnt",
+    "p": ">99 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Rangers",
+    "p": "90 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 1,5",
+    "p": "98 %"
+   }
+  ],
+  "chancen": [
+   ">99 %",
+   "<1 %",
+   "<1 %"
+  ]
+ },
+ {
+  "id": "401878293",
+  "at": "2026-12-30T20:09:29.045Z",
+  "liga": "SPFL Premiership",
+  "kopf": "KIL | Kilmarnock | 1 : 0 | 24:17 | FALK | Falkirk",
+  "wappen": [
+   "Kilmarnock",
+   "Falkirk"
+  ],
+  "antwort": "Führung nicht sicher",
+  "warn": "",
+  "haupt": "Haupttipp | Kilmarnock verliert nicht (1X) | 88 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Kilmarnock gewinnt",
+    "p": "67 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Kilmarnock",
+    "p": "47 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 1,5",
+    "p": "90 %"
+   }
+  ],
+  "chancen": [
+   "67 %",
+   "22 %",
+   "12 %"
+  ]
+ },
+ {
+  "id": "401878294",
+  "at": "2026-12-30T20:09:29.937Z",
+  "liga": "SPFL Premiership",
+  "kopf": "HIBS | Hibernian | 1 : 0 | 24:18 | STM | St Mirren",
+  "wappen": [
+   "Hibernian",
+   "St Mirren"
+  ],
+  "antwort": "Hibernian gewinnt wahrscheinlich",
+  "warn": "",
+  "haupt": "Haupttipp | Hibernian verliert nicht (1X) | 92 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Hibernian gewinnt",
+    "p": "74 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Hibernian",
+    "p": "52 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 1,5",
+    "p": "89 %"
+   }
+  ],
+  "chancen": [
+   "74 %",
+   "19 %",
+   "8 %"
+  ]
+ },
+ {
+  "id": "401878295",
+  "at": "2026-12-30T20:09:30.828Z",
+  "liga": "SPFL Premiership",
+  "kopf": "DUN | Dundee United | 0 : 1 | 22:19 | CEL | Celtic",
+  "wappen": [
+   "Dundee United",
+   "Celtic"
+  ],
+  "antwort": "Celtic gewinnt wahrscheinlich",
+  "warn": "",
+  "haupt": "Haupttipp | Celtic verliert nicht (X2) | 93 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Celtic gewinnt",
+    "p": "79 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Celtic",
+    "p": "59 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 1,5",
+    "p": "94 %"
+   }
+  ],
+  "chancen": [
+   "6 %",
+   "15 %",
+   "79 %"
+  ]
+ },
+ {
+  "id": "401878296",
+  "at": "2026-12-30T20:09:31.720Z",
+  "liga": "SPFL Premiership",
+  "kopf": "ABE | Aberdeen | 1 : 1 | 23:20 | MOT | Motherwell",
+  "wappen": [
+   "Aberdeen",
+   "Motherwell"
+  ],
+  "antwort": "Klarer Vorteil Aberdeen",
+  "warn": "",
+  "haupt": "Haupttipp | Aberdeen verliert nicht (1X) | 88 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Aberdeen gewinnt",
+    "p": "65 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Aberdeen",
+    "p": "68 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 2,5",
+    "p": "92 %"
+   }
+  ],
+  "chancen": [
+   "65 %",
+   "23 %",
+   "11 %"
+  ]
+ },
+ {
+  "id": "ax7lm7phj13j5m2w",
+  "at": "2026-12-30T20:09:33.217Z",
+  "liga": "Algerian Ligue Professionnelle 1",
+  "kopf": "CR | CR Belouizdad | 0 : 1 | 51:19 | CS | CS Constantine",
+  "wappen": [
+   "CR Belouizdad",
+   "CS Constantine"
+  ],
+  "antwort": "Führung nicht sicher",
+  "warn": "",
+  "haupt": "Haupttipp | Lieber nicht tippen | Hier ist gerade nichts sicher genug.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "CS Constantine gewinnt",
+    "p": "42 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "CR Belouizdad",
+    "p": "61 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 1,5",
+    "p": "79 %"
+   }
+  ],
+  "chancen": [
+   "25 %",
+   "33 %",
+   "42 %"
+  ]
+ },
+ {
+  "id": "a4wyrn4h61wxoq86",
+  "at": "2026-12-30T20:09:34.718Z",
+  "liga": "Israel Premier League",
+  "kopf": "MAC | Maccabi Tel Aviv | 3 : 1 | 77:22 | HAP | Hapoel Beer Sheva",
+  "wappen": [
+   "Maccabi Tel Aviv",
+   "Hapoel Beer Sheva"
+  ],
+  "antwort": "Maccabi Tel Aviv gewinnt",
+  "warn": "",
+  "haupt": "Haupttipp | Maccabi Tel Aviv gewinnt | 98 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Maccabi Tel Aviv gewinnt",
+    "p": "98 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Keins mehr",
+    "p": "53 %"
+   }
+  ],
+  "chancen": [
+   "98 %",
+   "2 %",
+   "<1 %"
+  ]
+ },
+ {
+  "id": "a1l4rjnhn1oexm7v",
+  "at": "2026-12-30T20:09:36.219Z",
+  "liga": "Jamaica Premier League",
+  "kopf": "DUN | Dunbeholden FC | 0 : 0 | 04:21 | MON | Montego Bay Utd",
+  "wappen": [
+   "Dunbeholden FC",
+   "Montego Bay Utd"
+  ],
+  "antwort": "Klarer Vorteil Montego Bay Utd",
+  "warn": "",
+  "haupt": "Haupttipp | Montego Bay Utd trifft | 86 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Montego Bay Utd gewinnt",
+    "p": "59 %"
+   },
+   {
+    "frage": "Erstes Tor",
+    "tipp": "Montego Bay Utd",
+    "p": "64 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 0,5",
+    "p": "94 %"
+   }
+  ],
+  "chancen": [
+   "17 %",
+   "24 %",
+   "59 %"
+  ]
+ },
+ {
+  "id": "a4jwq2ghgky17m0v",
+  "at": "2026-12-30T20:09:37.719Z",
+  "liga": "Jamaica Premier League",
+  "kopf": "HUM | Humble Lions | 0 : 1 | 06:23 | TRE | Treasure Beach",
+  "wappen": [
+   "Humble Lions",
+   "Treasure Beach"
+  ],
+  "antwort": "Führung nicht sicher",
+  "warn": "",
+  "haupt": "Haupttipp | Treasure Beach verliert nicht (X2) | 88 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Treasure Beach gewinnt",
+    "p": "69 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Treasure Beach",
+    "p": "52 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 1,5",
+    "p": "95 %"
+   }
+  ],
+  "chancen": [
+   "12 %",
+   "19 %",
+   "69 %"
+  ]
+ },
+ {
+  "id": "a318q66hxlv4eqo9",
+  "at": "2026-12-30T20:09:39.217Z",
+  "liga": "Marokko: The Botola Pro",
+  "kopf": "DHJ | DHJ Difaa Hassani Jadidi | 0 : 0 | 11:25 | MAG | Maghreb Fez",
+  "wappen": [
+   "DHJ Difaa Hassani Jadidi",
+   "Maghreb Fez"
+  ],
+  "antwort": "Vorteil Maghreb Fez",
+  "warn": "",
+  "haupt": "Haupttipp | Unter 3,5 Tore | 85 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Maghreb Fez gewinnt",
+    "p": "40 %"
+   },
+   {
+    "frage": "Erstes Tor",
+    "tipp": "Maghreb Fez",
+    "p": "48 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 0,5",
+    "p": "87 %"
+   }
+  ],
+  "chancen": [
+   "28 %",
+   "33 %",
+   "40 %"
+  ]
+ },
+ {
+  "id": "ajw2r09hk8xw4rz8",
+  "at": "2026-12-30T20:09:40.715Z",
+  "liga": "Marokko: The Botola Pro",
+  "kopf": "REN | Renaissance de Berkane | 0 : 0 | 09:27 | FUS | FUS Rabat",
+  "wappen": [
+   "Renaissance de Berkane",
+   "FUS Rabat"
+  ],
+  "antwort": "Klarer Vorteil Renaissance de Berkane",
+  "warn": "",
+  "haupt": "Haupttipp | Unter 3,5 Tore | 88 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Renaissance de Berkane gewinnt",
+    "p": "48 %"
+   },
+   {
+    "frage": "Erstes Tor",
+    "tipp": "Renaissance de Berkane",
+    "p": "55 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 0,5",
+    "p": "84 %"
+   }
+  ],
+  "chancen": [
+   "48 %",
+   "33 %",
+   "19 %"
+  ]
+ },
+ {
+  "id": "adn1m1ghlzp93moe",
+  "at": "2026-12-30T20:09:42.215Z",
+  "liga": "Northern Ireland Premier League",
+  "kopf": "CAR | Carrick Rangers FC | 1 : 2 | 24:28 | GLE | Glentoran FC",
+  "wappen": [
+   "Carrick Rangers FC",
+   "Glentoran FC"
+  ],
+  "antwort": "Glentoran gewinnt wahrscheinlich",
+  "warn": "",
+  "haupt": "Haupttipp | Glentoran verliert nicht (X2) | 91 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Glentoran gewinnt",
+    "p": "72 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Glentoran",
+    "p": "50 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 3,5",
+    "p": "88 %"
+   }
+  ],
+  "chancen": [
+   "8 %",
+   "20 %",
+   "72 %"
+  ]
+ }
+]
