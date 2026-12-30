@@ -3,7 +3,7 @@
   const LEAGUES = { nba: 'NBA', wnba: 'WNBA', 'mens-college-basketball': 'College Männer (NCAA)', nbl: 'NBL Australien', 'nba-development': 'NBA G League', 'womens-college-basketball': 'College Frauen (NCAA)' };
   const col = lg => /college/.test(lg), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const pc = p => (p < .01 ? '<1' : p > .99 ? '>99' : Math.round(p * 100)) + ' %', num = (x, d = 2) => x.toFixed(d).replace('.', ','), ln = x => num(x, 1), wait = ms => new Promise(r => setTimeout(r, ms));
-  let events = [], tab = 'today', open = null, opened = 0, sums = {}, sumAt = {}, hist = {}, polled = {}, bad = {}, busy = false, fullAt = 0, anchors = {}, logs = {}, cache = {}, mine = {}, sure = .9, seen = {}, demo = null;
+  let events = [], tab = 'today', open = null, opened = 0, sums = {}, sumAt = {}, hist = {}, polled = {}, bad = {}, busy = false, fullAt = 0, anchors = {}, logs = {}, cache = {}, mine = {}, sure = .9, seen = {}, demo = null, gotAt = 0, press = 0, asking = false;
   const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch { } };
   logs = store('kr-log') || {}; mine = store('kr-line') || {}; sure = [.8, .9, .95].includes(store('kr-sure')) ? store('kr-sure') : .9;
   const ymd = d => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'), day = o => { const d = new Date(); d.setDate(d.getDate() + o); return d; };
@@ -100,8 +100,8 @@
   async function detail(first, force) {
     const run = opened, id = open, e0 = find(id); if (!e0) { if (events.length) location.hash = ''; return; }
     if (first) head(e0);
-    if (!e0.demo && (force || Date.now() - (sumAt[id] || 0) > (live(e0) ? 9e3 : e0.done ? 9e5 : 6e4))) {
-      sumAt[id] = Date.now(); try { const s = await get(`${API}${e0.lg}/summary?event=${encodeURIComponent(id)}`, true); sums[id] = s; const e = find(id); if (e) merge(e, s); detail.bad = false; } catch { sumAt[id] = 0; detail.bad = true; }
+    if (!e0.demo && (force || Date.now() - (sumAt[id] || 0) > (live(e0) ? 4500 : e0.done ? 9e5 : 6e4))) {
+      sumAt[id] = Date.now(); try { const s = await get(`${API}${e0.lg}/summary?event=${encodeURIComponent(id)}`, true); sums[id] = s; const e = find(id); if (e) merge(e, s); detail.bad = false; gotAt = Date.now(); } catch { sumAt[id] = 0; detail.bad = true; }
     }
     let h; try { h = e0.demo ? demo.hist : await league(e0.lg); } catch { h = null; }
     const e = find(id); if (run !== opened || open !== id || !e) return;
@@ -126,7 +126,7 @@
   function compute(e, h) {
     const o = e.odds?.pre, ck = h.matches.length + JSON.stringify(o || 0); let c = cache[e.id]; if (!c || c.ck !== ck) c = cache[e.id] = { ck, pre: Engine.predict(h.matches, e.home.id, e.away.id, e.t, e.lg, { neutral: e.neutral, odds: o }) };
     const pre = c.pre; if (!live(e)) return { pre, r: Engine.before(pre), now: false };
-    const L = LG(e), ot = e.period > L.per, left = ot ? e.sec / 60 : (L.per - e.period) * L.len + Math.min(L.len, e.sec / 60), T = e.home.score + e.away.score, fl = ot ? null : Data.flow(Data.plays(sums[e.id]), L, left), ok = fl && Math.abs(fl.T - T) <= 6, line = liveLine(e, T, pre);
+    const L = LG(e), sec = shown(e), ot = e.period > L.per, left = ot ? sec / 60 : (L.per - e.period) * L.len + Math.min(L.len, sec / 60), T = e.home.score + e.away.score, fl = ot ? null : Data.flow(Data.plays(sums[e.id]), L, left), ok = fl && Math.abs(fl.T - T) <= 6, line = liveLine(e, T, pre);
     return { pre, now: true, left, T, ot, line, fl: ok ? fl : null, r: Engine.live(pre, { left, ot, h: e.home.score, a: e.away.score, line: line?.x, lw: line?.w, ...(ok ? { poss: fl.poss, foul: fl.foul, l5: fl.l5 } : {}), like: ot ? null : similar(e, h, left) }) };
   }
   // Verlauf: alle 2 Spielminuten und bei jeder Analyse ein Eintrag
@@ -147,7 +147,7 @@
     const cur = i => live(e) && i === e.period - 1 ? ' class="now"' : '', half = t => t.per.length > 1 ? (t.per[0] || 0) + (t.per[1] || 0) : '–', P = t => cols.map(i => i === 'H' ? `<td>${half(t)}</td>` : `<td${cur(i)}>${t.per[i] != null && (!live(e) || i < e.period) ? `<b>${t.per[i]}</b>` : live(e) && i === e.period - 1 ? '<b>0</b>' : '–'}</td>`).join('');
     const tr = t => `<tr><td>${crest(t)}</td>${P(t)}<td class="tt"><b>${t.score}</b></td></tr>`;
     const h = `<div class="sc"><div>${crest(e.home, 1)}<strong>${esc(e.home.name)}</strong></div><div><big>${on ? e.home.score + ' : ' + e.away.score : e.tbd ? 'offen' : time(e.t)}</big>${on ? '' : `<small>${esc(off(e) ? 'Fällt aus' : new Date(e.t).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' }))}</small>`}</div><div>${crest(e.away, 1)}<strong>${esc(e.away.name)}</strong></div></div>`
-      + (live(e) ? `<div class="clock" style="text-align:center;margin:-6px 0 6px" data-clock="${esc(e.id)}" data-big="1">${esc(clock(e, 1))}</div>` : '')
+      + (live(e) ? `<div class="clock" style="text-align:center;margin:-6px 0 6px" data-clock="${esc(e.id)}" data-big="1">${esc(clock(e, 1))}</div>${e.demo ? '' : '<div class="age" id="age"></div>'}` : '')
       + (on ? `<div class="sum">Punkte zusammen: <b>${e.home.score + e.away.score}</b></div><div class="box" style="margin-bottom:14px"><table class="qs"><tr><th>${live(e) && e.period <= L.per ? e.period + '/' + L.per : ''}</th>${cols.map(i => i === 'H' ? '<th>H</th>' : `<th${cur(i)}>${i < L.per ? i + 1 : 'VL'}</th>`).join('')}<th>Ges.</th></tr>${tr(e.home)}${tr(e.away)}</table></div>` : '');
     const key = h.replace(/data-clock[^<]*</g, ''); if ($('head').dataset.k !== key) { $('head').dataset.k = key; $('head').innerHTML = h; } lineCheck(e);
   }
@@ -208,7 +208,7 @@
       if (past.length) H += `<h2>Verlauf: ${past.reduce((a, x) => a + x.ok, 0)} von ${past.length * 2} Tipps richtig</h2><p class="note">Die letzten Spiele dieser Liga, nachgerechnet mit Daten von vor dem Spiel und ohne Quoten. Je Spiel ein 90-%-Tipp für Über und einer für Unter.</p><div class="box">${past.map(x => `<div class="r lv"><span>${esc(h.names[x.m.h])} – ${esc(h.names[x.m.a])}<small>Über ${ln(x.z.up.x)}, Unter ${ln(x.z.un.x)}</small></span><b>${x.T}</b><b class="${x.ok === 2 ? 'ok' : 'no'}">${x.ok} von 2</b></div>`).join('')}</div>`;
     }
     H += '<p class="note">Das sind Schätzungen. 90 % heißt: 1 von 10 Tipps geht trotzdem schief. Schau nach, ob bei deinem Anbieter die Verlängerung mitzählt. Hier zählt sie mit.</p>';
-    $('rest').innerHTML = H;
+    if (render.h === H && $('rest').firstChild) return; render.h = H; $('rest').innerHTML = H;
     if ($('mx')) { const calc = () => { if (mine[e.id]) delete mine[e.id].last; mineCalc(find(e.id) || e, h); }, mv = d => { const x = parseFloat($('mx').value.replace(',', '.')) || r.mean; $('mx').value = ln(Math.max(.5, Math.floor(x) + .5 + d)); calc(); }; $('mx').oninput = $('mo').oninput = $('mu').oninput = calc; $('mm').onclick = () => mv(-1); $('mp').onclick = () => mv(1); const had = !!mine[e.id]; mineCalc(e, h); if (!had) delete mine[e.id]; }
   }
 
@@ -245,6 +245,16 @@
   // etwa alle 10 Sekunden, wenn ein Spiel läuft, sonst seltener
   let last = Date.now(); setInterval(() => { if (document.hidden) return; const now = Date.now(), hot = events.some(e => near(e, now)); if (now - last >= (hot ? 1e4 : 6e4)) { last = now; load(); } }, 1000);
   load().then(route);
+  // Offenes Live-Spiel: jede Sekunde neu rechnen, alle 5 Sekunden neue Daten holen. Während getippt oder gedrückt wird, bleibt die Anzeige ruhig.
+  for (const t of ['pointerdown', 'pointerup']) document.addEventListener(t, () => { press = Date.now(); }, { passive: true });
+  setInterval(async () => {
+    const e = open && !isDemo(open) && find(open); if (!e || !live(e) || document.hidden) return;
+    if ($('age')) $('age').textContent = gotAt ? 'Daten vor ' + Math.max(0, Math.round((Date.now() - gotAt) / 1000)) + ' s geholt' : '';
+    if ($('go')?.disabled) return;
+    if (!asking && Date.now() - (sumAt[e.id] || 0) >= 5000) { asking = true; try { await detail(); } finally { asking = false; } return; }
+    const h = hist[e.lg]; if (!h || Date.now() - press < 700) return;
+    if (document.activeElement?.closest?.('#rest input')) mineCalc(e, h); else render(e, h, false);
+  }, 1000);
   // Selbst-Update: neue Version auf dem Server -> neu laden, aber nicht mitten in Analyse oder Eingabe
   let ver = null; async function update() { try { const v = (await get('version.json', true)).v; if (ver === null) ver = v; if (v !== ver && !$('go')?.disabled && !document.activeElement?.closest?.('input')) location.reload(); } catch { } }
   update(); setInterval(() => { if (!document.hidden) update(); }, 12e4);
