@@ -57,7 +57,8 @@
     for (const o of list) {
       const id = 'a' + o.fixture.id, at = Date.parse(o.update) || Date.now(), e = S.ev?.[id], sc = [o.teams.home.goals, o.teams.away.goals], st = o.fixture.status, sec = String(st.seconds || '').match(/^(\d+):(\d+)$/), m = sec ? +sec[1] + sec[2] / 60 : st.elapsed || 0;
       if (e && e.state === 'in' && at > e.at) {
-        if (sc[0] != null && sc[1] != null) { e.home.score = sc[0]; e.away.score = sc[1]; }
+        // der Quoten-Dienst meldet manchmal falsche Stände (0:0): nur ein einzelnes neues Tor übernehmen, alles andere entscheidet die Spielliste
+        const up = sc[0] - e.home.score + sc[1] - e.away.score; if (sc[0] != null && sc[1] != null && up === 1 && sc[0] >= e.home.score && sc[1] >= e.away.score) { e.home.score = sc[0]; e.away.score = sc[1]; }
         if (half[st.long]) { e.period = half[st.long]; e.name = ''; e.minute = m; e.at = at; e.clock = String(m); } else if (/^half ?time$/i.test(st.long || '')) { e.name = 'STATUS_HALFTIME'; e.period = 1; e.minute = 45; e.at = at; }
       }
       if (o.status?.blocked || o.status?.stopped || o.status?.finished) continue;
@@ -78,15 +79,11 @@
   }
 
   // holt nur, was fällig ist; true = neue Daten. open = gerade offenes Spiel
-  async function refresh(force, open) {
+  async function refresh(force, open, show) {
     if (!S.key || busy || (S.err === 'key' && !force)) return false; if (S.uday === day() && left() <= 0) { S.err = 'limit'; return false; }
     if (S.stop && Date.now() < S.stop) return false;
     const now = Date.now(), hour = force ? MIN : 0, o = open && S.ev?.[open], jobs = [];
     const want = (k, id, min) => due(k, id, force ? Math.min(hour, gap(k)) : min);
-    for (const [k, d] of [['today', 0], ['tom', 1]]) if (due(k) || (k === 'today' && S.again && due(k, '', 20 * MIN) && left() > 40)) jobs.push([k, '', async () => {
-      const dt = new Date(now + d * 864e5).toISOString().slice(0, 10), L = await ask('fixtures?date=' + dt); if (!d) S.again = 0;
-      for (const x of L) try { const e = event(x); if (e.state !== 'in' && S.ev?.[e.id]?.state !== 'in' || e.state === 'post') put(e, now); } catch { }
-    }]);
     if (want('list')) jobs.push(['list', '', async () => {
       const L = (await ask('fixtures?live=all')).map(x => { try { return event(x); } catch { return null; } }).filter(Boolean), ids = new Set(L.map(e => e.id)); L.forEach(e => put(e, now));
       // nicht mehr dabei: beendet
@@ -96,9 +93,14 @@
     const liveNow = () => Object.values(S.ev || {}).some(e => e.state === 'in');
     if (want('odds')) jobs.push(['odds', '', async () => { if (liveNow()) { applyOdds(await ask('odds/live')); S.ok = Date.now(); } }]);
     if (o?.state === 'in' && want('one', open)) jobs.push(['one', open, async () => { const x = (await ask('fixtures?id=' + open.slice(1)))[0]; if (x) put(full(x), Date.now()); }]);
+    // Spielplan zuletzt, damit die Live-Spiele sofort erscheinen
+    for (const [k, d] of [['today', 0], ['tom', 1]]) if (due(k) || (k === 'today' && S.again && due(k, '', 20 * MIN) && left() > 40)) jobs.push([k, '', async () => {
+      const dt = new Date(now + d * 864e5).toISOString().slice(0, 10), L = await ask('fixtures?date=' + dt); if (!d) S.again = 0;
+      for (const x of L) try { const e = event(x); if (e.state !== 'in' && S.ev?.[e.id]?.state !== 'in' || e.state === 'post') put(e, now); } catch { }
+    }]);
     if (!jobs.length) return false; busy = true; let any = false;
     for (const [k, id, f] of jobs) {
-      try { mark(k, id); await f(); any = true; S.err = null; }
+      try { mark(k, id); await f(); any = true; S.err = null; if (jobs.length > 1) show?.(); }
       catch (x) { const m = x.message; S.err = ['key', 'limit', 'rate'].includes(m) ? m : m === 'plan' ? S.err : 'net'; if (m === 'limit') { S.uday = day(); S.used = S.limit; } if (m === 'rate') S.stop = Date.now() + MIN; if (m === 'net') mark(k, id, Date.now() - gap(k) + 45e3); any = true; if (m !== 'net' && m !== 'plan') break; }
     }
     for (const e of Object.values(S.ev || {})) if (e.t < now - 1296e5) delete S.ev[e.id];

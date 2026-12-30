@@ -82,8 +82,8 @@
   }
   // zweite Quelle: kleine Ligen weltweit
   async function world(force) {
-    if (snap || !await World.refresh(force, open)) return;
-    events = events.filter(e => !e.af); events.push(...World.extra(events)); events.forEach(goalCheck); quick(); more(); list();
+    const show = () => { events = events.filter(e => !e.af); events.push(...World.extra(events)); events.forEach(goalCheck); quick(); more(); list(); };
+    if (snap || !await World.refresh(force, open, show)) return; show();
     if (open && find(open)?.af) await detail(); background();
   }
   let setup = false, setupMsg = '';
