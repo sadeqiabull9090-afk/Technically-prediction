@@ -89,7 +89,7 @@
   let setup = false, setupMsg = '';
   function more() {
     const w = World.info(), el = $('more'); el.hidden = tab !== 'live' || !!snap; if (el.hidden) return;
-    const E = { key: 'Der Schlüssel wird nicht mehr angenommen. Bitte neu eingeben.', limit: 'Die Abfragen für heute sind aufgebraucht. Morgen geht es weiter.', plan: 'Dein Zugang bei API-Football erlaubt diese Abfrage nicht.', rate: 'Zu viele Abfragen auf einmal. Es geht gleich weiter.', net: 'Die weltweiten Spiele laden gerade nicht. Neuer Versuch folgt.' }[w.err];
+    const E = { access: 'API-Football hat deinen Zugang gesperrt. Die kleinen Ligen fehlen, bis er wieder frei ist. Die großen Ligen laufen weiter. Danach oben auf ↻ tippen.', key: 'Der Schlüssel wird nicht mehr angenommen. Bitte neu eingeben.', limit: 'Die Abfragen für heute sind aufgebraucht. Morgen geht es weiter.', plan: 'Dein Zugang bei API-Football erlaubt diese Abfrage nicht.', rate: 'Zu viele Abfragen auf einmal. Es geht gleich weiter.', net: 'Die weltweiten Spiele laden gerade nicht. Neuer Versuch folgt.' }[w.err];
     const h = setup ? `<h3>Alle Live-Spiele einschalten</h3><ol><li><a href="https://dashboard.api-football.com/register" target="_blank" rel="noopener">Kostenlos bei API-Football anmelden</a></li><li>Dort den Schlüssel (API Key) kopieren</li><li>Hier einfügen</li></ol><input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Schlüssel einfügen" aria-label="Schlüssel"><p class="no" id="keymsg">${esc(setupMsg)}</p><button class="go" id="savekey">Einschalten</button><button class="txt" id="cancel">Abbrechen</button>${w.on ? '<button class="txt" id="forget">Schlüssel löschen</button>' : ''}<p class="foot">Der Schlüssel bleibt nur auf diesem Gerät.</p>`
       : w.on ? `<p class="foot">${E ? esc(E) : `Weltweit alle Ligen${w.ok ? ', Stand ' + time(w.ok) + ' Uhr' : ''}. Noch ${w.left} Abfragen für heute.`} <button class="txt" id="setup">Ändern</button></p>`
       : '<h3>Es fehlen Spiele?</h3><p>Kleine Ligen wie Ägypten, Oman oder Sambia kommen aus einer zweiten Quelle.</p><button class="go" id="setup">Alle Live-Spiele einschalten</button>';
@@ -102,7 +102,7 @@
       const k = $('key').value.trim(); if (!/^[\w-]{16,80}$/.test(k)) { $('keymsg').textContent = 'Das sieht nicht wie ein Schlüssel aus.'; return; }
       ev.target.disabled = true; ev.target.textContent = 'Wird geprüft …';
       try { await World.setKey(k); setup = false; more(); await world(true); }
-      catch (x) { ev.target.disabled = false; ev.target.textContent = 'Einschalten'; $('keymsg').textContent = x.message === 'key' ? 'Dieser Schlüssel ist falsch.' : 'Die Prüfung hat nicht geklappt. Versuche es gleich noch einmal.'; }
+      catch (x) { ev.target.disabled = false; ev.target.textContent = 'Einschalten'; $('keymsg').textContent = x.message === 'access' ? 'API-Football hat diesen Zugang gesperrt. Schau dort in dein Konto.' : x.message === 'key' ? 'Dieser Schlüssel ist falsch.' : 'Die Prüfung hat nicht geklappt. Versuche es gleich noch einmal.'; }
     }
   };
   function list() {

@@ -8,7 +8,7 @@
   async function call(path, key = S.key) {
     const r = await fetch(API + path, { headers: { 'x-apisports-key': key }, cache: 'no-store', signal: AbortSignal.timeout(20000) }), j = await r.json().catch(() => ({}));
     const e = j.errors && !Array.isArray(j.errors) ? j.errors : {}, k = Object.keys(e);
-    if (k.length || !r.ok) throw Error(e.token ? 'key' : e.requests ? 'limit' : e.rateLimit || r.status === 429 ? 'rate' : e.plan ? 'plan' : 'net');
+    if (k.length || !r.ok) throw Error(e.access ? 'access' : e.token ? 'key' : e.requests ? 'limit' : e.rateLimit || r.status === 429 ? 'rate' : e.plan ? 'plan' : 'net');
     return j.response;
   }
   const P = { '1H': 1, HT: 1, '2H': 2, ET: 3, BT: 3, P: 5, LIVE: 1 };
@@ -29,7 +29,10 @@
   async function setKey(key) { const u = await sync(key); S = { key, ev: {}, ...u }; save(); }
   // ---- Tageslimit: Abfragen zählen und so verteilen, dass sie lange reichen
   const left = () => S.uday === day() ? S.limit - (S.used || 0) : S.limit || 100, fast = () => S.limit > 1000;
-  async function ask(path) { if (S.uday !== day()) { S.uday = day(); S.used = 0; if (S.err === 'limit') S.err = null; } S.used = (S.used || 0) + 1; return call(path); }
+  // höchstens 6 Abfragen je Minute (erlaubt sind 10), damit der Zugang nicht gesperrt wird
+  const recent = [];
+  async function pace() { if (fast()) return; for (;;) { const n = Date.now(); while (recent.length && n - recent[0] > 61e3) recent.shift(); if (recent.length < 6) { recent.push(n); return; } await new Promise(r => setTimeout(r, 1000)); } }
+  async function ask(path) { if (S.stop && Date.now() < S.stop) throw Error(S.err || 'net'); await pace(); if (S.uday !== day()) { S.uday = day(); S.used = 0; if (S.err === 'limit') S.err = null; } S.used = (S.used || 0) + 1; return call(path); }
   const slow = () => left() > 40 ? 1 : left() > 15 ? 2 : 4, MIN = 6e4;
   const gap = k => fast() ? { odds: 2e4, list: 6e4, one: 3e4, today: 18e5, tom: 216e5 }[k] : { odds: 4 * MIN, list: 12 * MIN, one: 5 * MIN, today: 120 * MIN, tom: 480 * MIN }[k] * slow();
   const due = (k, id, min = gap(k)) => Date.now() - ((S.at ||= {})[k + (id || '')] || 0) >= min, mark = (k, id, t = Date.now()) => { (S.at ||= {})[k + (id || '')] = t; };
@@ -81,7 +84,8 @@
   // holt nur, was fällig ist; true = neue Daten. open = gerade offenes Spiel
   async function refresh(force, open, show) {
     if (!S.key || busy || (S.err === 'key' && !force)) return false; if (S.uday === day() && left() <= 0) { S.err = 'limit'; return false; }
-    if (S.stop && Date.now() < S.stop) return false;
+    if (S.stop && Date.now() < S.stop && !(force && S.err === 'access' && Date.now() - (S.tried || 0) > 6e4)) return false;
+    if (S.err === 'access') { S.tried = Date.now(); S.stop = 0; }
     const now = Date.now(), hour = force ? MIN : 0, o = open && S.ev?.[open], jobs = [];
     const want = (k, id, min) => due(k, id, force ? Math.min(hour, gap(k)) : min);
     if (want('list')) jobs.push(['list', '', async () => {
@@ -101,7 +105,7 @@
     if (!jobs.length) return false; busy = true; let any = false;
     for (const [k, id, f] of jobs) {
       try { mark(k, id); await f(); any = true; S.err = null; if (jobs.length > 1) show?.(); }
-      catch (x) { const m = x.message; S.err = ['key', 'limit', 'rate'].includes(m) ? m : m === 'plan' ? S.err : 'net'; if (m === 'limit') { S.uday = day(); S.used = S.limit; } if (m === 'rate') S.stop = Date.now() + MIN; if (m === 'net') mark(k, id, Date.now() - gap(k) + 45e3); any = true; if (m !== 'net' && m !== 'plan') break; }
+      catch (x) { const m = x.message; S.err = ['key', 'limit', 'rate', 'access'].includes(m) ? m : m === 'plan' ? S.err : 'net'; if (m === 'limit') { S.uday = day(); S.used = S.limit; } if (m === 'rate') S.stop = Date.now() + 2 * MIN; if (m === 'access') { S.stop = Date.now() + 360 * MIN; S.tried = Date.now(); } if (m === 'net') mark(k, id, Date.now() - gap(k) + 45e3); any = true; if (m !== 'net' && m !== 'plan') break; }
     }
     for (const e of Object.values(S.ev || {})) if (e.t < now - 1296e5) delete S.ev[e.id];
     for (const k in S.at) if (S.at[k] < now - 864e5) delete S.at[k];
@@ -109,7 +113,7 @@
   }
   // Saisontore, Form und Quote vor dem Spiel. Höchstens zwei Abfragen je geöffnetem Spiel.
   async function strength(id) {
-    const e = S.ev?.[id], c = S.str ||= {}, r = c[id] || {}; if (!e || !S.key || left() <= 0) return;
+    const e = S.ev?.[id], c = S.str ||= {}, r = c[id] || {}; if (!e || !S.key || left() <= 0 || (S.stop && Date.now() < S.stop)) return;
     if (!r.done) try {
       const x = (await ask('predictions?fixture=' + id.slice(1)))[0]; r.done = 1;
       const T = [x.teams.home, x.teams.away], P = (f, g, n, base, k) => ((parseFloat(f) || 0) * n + base * k) / (n + k) / base * 1, L = T.map(t => t.league), pl = (i, s) => L[i]?.fixtures?.played?.[s] || 0, av = (i, k, s) => L[i]?.goals?.[k]?.average?.[s];
@@ -132,6 +136,6 @@
   const words = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !['club', 'the', 'united', 'city', 'sporting', 'real'].includes(w));
   const same = (a, b) => { const A = words(a.name), B = words(b.name); return A.some(w => B.includes(w)); };
   const extra = espn => S.key ? Object.values(S.ev || {}).filter(e => e.state === 'in' ? Date.now() - e.at < 40 * MIN : e.state !== 'pre' || e.t > Date.now() - 6e5).filter(e => { const x = espn.find(x => Math.abs(x.t - e.t) < 12e5 && same(x.home, e.home) && same(x.away, e.away)); if (x) link[x.id] = e.id; return !x; }) : [];
-  root.World = { event, full, setKey, refresh, strength, extra, market, fair, forget() { S = {}; store.set('tr-af', null); }, info: () => ({ on: !!S.key, err: S.err, ok: S.ok, fast: fast(), left: Math.max(0, left()) }), known: id => S.str?.[id] || null, sync: () => S.key && sync().then(u => { Object.assign(S, u); save(); }).catch(() => { }) };
+  root.World = { event, full, setKey, refresh, strength, extra, market, fair, forget() { S = {}; store.set('tr-af', null); }, info: () => ({ on: !!S.key, err: S.err, ok: S.ok, fast: fast(), left: Math.max(0, left()) }), known: id => S.str?.[id] || null, sync: () => S.key && !(S.stop && Date.now() < S.stop) && sync().then(u => { Object.assign(S, u); save(); }).catch(() => { }) };
   if (S.key && !S.ev) { S = { key: S.key, limit: S.limit, ev: {} }; save(); }
 })(typeof window !== 'undefined' ? window : globalThis);
