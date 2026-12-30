@@ -29,7 +29,7 @@ def lade(g):
   if g['id'].startswith('a'):return o('https://sportscore.com/api/widget/match/?sport=football&id='+g['id'][1:])['match']
   j=o('https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary?event='+g['id']);c=j['header']['competitions'][0];T={t['homeAway']:t for t in c['competitors']};st=c['status']['type']
   S={x['team']['id']:k for k,x in T.items()};G=[{'is_goal':True,'side':S.get(k['team']['id'])} for k in j.get('keyEvents',[]) if k.get('scoringPlay')]
-  return{'home':T['home']['team']['displayName'],'away':T['away']['team']['displayName'],'home_score':T['home']['score'],'away_score':T['away']['score'],'status':'finished' if st['completed'] else st['state'],'live_minute':c['status'].get('displayClock'),'incidents':G}
+  return{'home':T['home']['team']['displayName'],'away':T['away']['team']['displayName'],'home_score':T['home'].get('score',0),'away_score':T['away'].get('score',0),'status':'finished' if st['completed'] else st['state'],'live_minute':c['status'].get('displayClock'),'incidents':G}
 for g in T:
   time.sleep(.5);m=lade(g)
   t_home,t_away=m['home'],m['away'];sc=[int(x) for x in re.search(r'(\d+) : (\d+)',g['kopf']).groups()]
