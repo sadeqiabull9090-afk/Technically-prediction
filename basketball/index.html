@@ -15,7 +15,7 @@ header{display:flex;align-items:center;gap:12px;min-height:56px}h1{font-size:26p
 .round{width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:var(--card);font-size:20px;flex:none}
 nav,.seg,.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--soft);border-radius:12px;padding:3px;margin:12px 0}nav button,.seg button,.tabs button{min-height:44px;border:0;border-radius:10px;background:none;color:var(--mut);font-weight:550;font-size:15px;padding:0 4px}
 nav [aria-pressed=true],.seg [aria-pressed=true],.tabs [aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
-input[type=search]{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 14px}input::placeholder{color:var(--mut)}
+input[type=search],#okey{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 14px}input::placeholder{color:var(--mut)}
 .up2{display:flex;gap:8px;margin:12px 0}.go{flex:1;display:flex;align-items:center;justify-content:center;min-height:54px;border:0;border-radius:14px;background:var(--acc);color:var(--on);font-weight:650;font-size:17px;padding:0 14px}.go.alt{flex:none;background:var(--card);color:var(--acc);border:1px solid var(--line)}.go.full{width:100%;margin-bottom:12px}
 .lg{font-size:15px;font-weight:650;margin:24px 0 8px}.list,section,details{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .m{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;width:100%;padding:12px 14px;border:0;background:none;text-align:left}.m+.m{border-top:1px solid var(--line)}.m:active{background:var(--soft)}.m i{display:none}
@@ -44,6 +44,7 @@ details{padding:0 16px;margin-bottom:10px}summary{display:grid;grid-template-col
 <input id="search" type="search" placeholder="Team oder Liga suchen" aria-label="Team oder Liga suchen">
 <div id="stale" class="warn" style="margin-top:12px" hidden></div>
 <div id="games"><p class="empty">Spiele werden geladen …</p></div>
+<details id="okeybox" style="margin-top:18px"><summary><span>Echte Tipico-Quoten</span><b></b><i></i></summary><p id="okeyst" class="ok" role="status"></p><p>Einmal verbinden, dann zeigt die App im offenen Live-Spiel die Über/Unter-Zahl und Quote von Tipico Deutschland. Das geht für NBA, College, EuroLeague, WNBA und NBL, wenn Tipico das Spiel dort anbietet.</p><p>1. Hol dir den Gratis-Schlüssel: <a href="https://the-odds-api.com/#get-access" target="_blank" rel="noopener">the-odds-api.com</a>, „Starter“ wählen.<br>2. Der Schlüssel kommt per E-Mail.<br>3. Hier einfügen.</p><input id="okey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Schlüssel einfügen" aria-label="Schlüssel für Tipico-Quoten"><button class="go full" id="okeygo" style="margin:10px 0">Verbinden</button><p class="note">500 Abfragen im Monat sind gratis, das reicht für etwa 5 Stunden Zuschauen. Der Schlüssel bleibt auf diesem Gerät. Erneuerung etwa alle 40 Sekunden.</p></details>
 <p class="foot">Prognosen sind Wahrscheinlichkeiten, keine Garantie. Ab 18. Hilfe bei Spielsucht: 0800 1 372 700 (kostenlos). <a href="https://sportscore.com/" target="_blank" rel="noopener">Powered by SportScore</a></p>
 </main>
 <main id="match" hidden>

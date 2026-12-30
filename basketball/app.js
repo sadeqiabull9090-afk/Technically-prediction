@@ -122,6 +122,36 @@
     else if (!open && now - wlast > 2500) { wlast = now; const q = events.filter(x => wwin(x, now) && now - (x.asked || 0) > 6e4); e = q.sort((a, b) => (a.asked || 0) - (b.asked || 0))[0]; }
     if (!e) return; wbusy++; const ch = await wone(e).catch(() => false); wbusy--; if (!open) list(); else if (open === e.id && hist[e.lg]) render(e, hist[e.lg], false);
   }, 500);
+  // Echte Tipico-Linie (Tipico Deutschland) über The Odds API. Den eigenen Gratis-Schlüssel trägt man in der App ein, er bleibt auf dem Gerät. Eine Abfrage zählt 1 von 500 im Monat und gilt für alle Spiele der Liga.
+  const OA = 'https://api.the-odds-api.com/v4/sports/', OL = { nba: 'basketball_nba', wnba: 'basketball_wnba', 'mens-college-basketball': 'basketball_ncaab', 'womens-college-basketball': 'basketball_wncaab', nbl: 'basketball_nbl', 'x-euroleague': 'basketball_euroleague' };
+  let okey = store('kr-okey') || '', oleft = null, oerr = '', obusy = false; const oat = {}, tipo = {};
+  const words = n => slug(n).split('-').filter(w => w.length > 2 && !/^(basketball|basket|club|women|the)$/.test(w)), same = (a, b) => { const A = words(a), B = words(b), n = A.filter(w => B.includes(w)).length; return n / Math.max(1, Math.min(A.length, B.length)); };
+  async function askTipico(e) {
+    const k = OL[e.lg]; if (!okey || !k || obusy || oerr === 'key' || oerr === 'leer') return; obusy = true; oat[e.lg] = Date.now();
+    try {
+      const q = await fetch(`${OA}${k}/odds?apiKey=${encodeURIComponent(okey)}&bookmakers=tipico_de&markets=totals&oddsFormat=decimal`, { cache: 'no-store' }), j = await q.json().catch(() => null), n = q.headers.get('x-requests-remaining'); if (n != null) oleft = +n;
+      if (!q.ok) { oerr = /QUOTA/i.test(j?.error_code || '') ? 'leer' : q.status === 401 ? 'key' : 'netz'; return; } oerr = '';
+      for (const x of events) if (x.lg === e.lg && !x.shot && !x.done) {
+        const z = j.filter(y => Math.abs(Date.parse(y.commence_time) - x.t) < 6 * 36e5).map(y => ({ y, s: Math.max(Math.min(same(y.home_team, x.home.name), same(y.away_team, x.away.name)), Math.min(same(y.home_team, x.away.name), same(y.away_team, x.home.name))) })).sort((a, b) => b.s - a.s)[0]; if (!z || z.s < (e.w ? .5 : .66)) { delete tipo[x.id]; continue; }
+        const b = (z.y.bookmakers || []).find(b => b.key === 'tipico_de'), m = b?.markets?.find(m => m.key === 'totals'), o = m?.outcomes?.find(o => o.name === 'Over'), u = m?.outcomes?.find(o => o.name === 'Under'); if (o && u && o.point > 60) tipo[x.id] = { x: o.point, ov: o.price, un: u.price, at: Date.parse(m.last_update || b.last_update) || Date.now() }; else delete tipo[x.id];
+      }
+    } catch { oerr = 'netz'; } finally { obusy = false; }
+  }
+  setInterval(async () => { const e = open && !document.hidden && find(open); if (!e || !live(e) || e.demo || e.shot || !OL[e.lg] || !okey || Date.now() - (oat[e.lg] || 0) < 4e4) return; await askTipico(e); keyBox(); if (open === e.id && hist[e.lg]) render(e, hist[e.lg], false); }, 1000);
+  const echt = e => { const t = tipo[e.id]; return t && Date.now() - t.at < 15e4 && t.x > e.home.score + e.away.score ? t : null; };
+  function tipBox(e, c) {
+    if (e.demo || e.shot || !live(e) || !okey) return ''; const t = echt(e); if (!OL[e.lg]) return '';
+    if (!t) return `<section><h3>Tipico live</h3><p class="note">${oerr === 'key' ? 'Dein Schlüssel wird nicht angenommen. Prüfe ihn auf der Startseite.' : oerr === 'leer' ? 'Deine 500 Gratis-Abfragen für diesen Monat sind verbraucht.' : oerr ? 'Gerade keine Verbindung zu den Tipico-Quoten.' : !oat[e.lg] ? 'Wird geholt …' : 'Für dieses Spiel kommt gerade keine Live-Quote von Tipico.'}</p></section>`;
+    const p = Engine.over(c.r, t.x), up = p >= .5, y = Math.max(p, 1 - p), s = Math.max(0, Math.round((Date.now() - t.at) / 1000));
+    return `<section class="odds"><h3>Echte Tipico-Quote</h3><div class="big3"><b>${ln(t.x)}</b></div><div class="bk hd"><span></span><b></b><b>Über</b><b>Unter</b></div><div class="bk"><span>Tipico<small>vor ${s} s erneuert</small></span><b></b><b class="ok">${num(t.ov)}</b><b class="bl">${num(t.un)}</b></div><p>App: <b class="${up ? 'ok' : 'bl'}">${up ? 'ÜBER' : 'UNTER'} ${pc(y)}</b>. Genau auf dieser Zahl ist es fast ein Münzwurf, besser sind die Zahlen weiter unten.</p></section>`;
+  }
+  function keyBox() {
+    const el = $('okeyst'); if (el) el.textContent = !okey ? '' : oerr === 'key' ? 'Schlüssel stimmt nicht' : oerr === 'leer' ? 'Für diesen Monat aufgebraucht' : 'Verbunden' + (oleft != null ? `, noch ${oleft} Abfragen` : '');
+  }
+  async function saveKey() {
+    const v = $('okey').value.trim(); if (!v) { okey = ''; store('kr-okey', ''); keyBox(); return toast('Schlüssel entfernt.'); } try { const q = await fetch(OA + '?apiKey=' + encodeURIComponent(v), { cache: 'no-store' }); if (q.status === 401) return toast('Dieser Schlüssel stimmt nicht. Kopiere ihn noch einmal aus der E-Mail.'); if (!q.ok) throw 0; const n = q.headers.get('x-requests-remaining'); if (n != null) oleft = +n; okey = v; oerr = ''; store('kr-okey', v); $('okey').value = ''; keyBox(); toast('Verbunden. Öffne jetzt ein Live-Spiel.'); } catch { toast('Keine Verbindung. Versuche es gleich noch einmal.'); }
+  }
+  $('okeygo').onclick = saveKey; keyBox();
   // NBA und WNBA: Stand kommt von ESPN, die Live-Linien der Wettanbieter von SportScore
   const slug = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').replace(/^la-clippers$/, 'los-angeles-clippers');
   async function bookFor(e) { const a = slug(e.home.name), b = slug(e.away.name); for (const s of e.bslug ? [e.bslug] : [a + '-vs-' + b, b + '-vs-' + a]) try { const d = await ask('match/?sport=basketball&slug=' + s), m = d.match, fresh = e.up !== d.updated; if (Math.abs(Date.parse(m.time) - e.t) > 432e5) continue; e.bslug = s; due(e, d.updated); const k = fresh && World.book(m); if (k) books[e.id] = { ...k, T: (+m.home_score || 0) + (+m.away_score || 0), p: live(e) ? prog(e) : 0 }; return; } catch { } if (!e.bslug) e.bask = Date.now() + 6e5; }
@@ -169,9 +199,9 @@
       // NBA und WNBA: Punkte und Uhr sind frischer als die Quoten. Neue Punkte sofort einrechnen, vergangene Zeit abziehen.
       const x = b.T > 0 && T >= b.T && prog(e) >= b.p ? b.x + T - b.T - pre.t / (LG(e).per * LG(e).len) * Math.min(3, prog(e) - b.p) : b.x; return x <= T ? null : { x, w: .85 * (1 - age / 8), age, many: b };
     }
-    const o = e.odds?.live, x = Engine.fairLine(o, 14), L = LG(e); if (!x || e.period > L.per) return null; const k = o.total + '|' + o.ov + '|' + o.un, s = seen[e.id], p = prog(e);
+    const t = echt(e), o = t ? { total: t.x, ov: t.ov, un: t.un } : e.odds?.live, x = Engine.fairLine(o, 14), L = LG(e); if (!x || e.period > L.per) return null; const k = o.total + '|' + o.ov + '|' + o.un, s = seen[e.id], p = prog(e);
     if (!s || s.k !== k) seen[e.id] = { k, p, T, sure: !!s, old: s?.x, x: o.total }; const z = seen[e.id], age = p - z.p; if (age > 8) return null;
-    const now = x + T - z.T - pre.t / (L.per * L.len) * age; return now <= T ? null : { x: now, w: (man(e) ? .85 : z.sure ? .7 : .3) * (1 - age / 8), age: z.sure ? age : null };
+    const now = x + T - z.T - pre.t / (L.per * L.len) * age; return now <= T ? null : { x: now, w: (man(e) || t ? .85 : z.sure ? .7 : .3) * (1 - age / 8), age: z.sure ? age : null };
   }
   function compute(e, h) {
     const o = e.odds?.pre, ck = h.matches.length + JSON.stringify(o || 0); let c = cache[e.id]; if (!c || c.ck !== ck) c = cache[e.id] = { ck, pre: Engine.predict(h.matches, e.home.id, e.away.id, e.t, e.lg, { neutral: e.neutral, odds: o }) };
@@ -291,18 +321,18 @@
   const timeBox = e => e.w && !e.man && live(e) && !e.brk && e.period <= LG(e).per ? `<section><h3>Restzeit im ${part(e)}: <span id="secv">${Math.max(1, Math.round(shown(e) / 60))} Min.</span></h3><input id="sec" type="range" min="0" max="${LG(e).len * 60}" step="15" value="${Math.round(shown(e) / 15) * 15}" aria-label="Restzeit im Viertel"><p class="note">${e.fix ? 'Aus deinem Bild oder von dir eingestellt, läuft geschätzt weiter.' : 'Geschätzt, die Quelle nennt keine genaue Uhr. Schieb den Regler, wenn es bei Tipico anders steht.'}</p></section>` : '';
   // Klare Ansage: Über oder Unter, nur bei den 7 Linien rund um die aktuelle Linie der Wettanbieter (so eng bietet auch Tipico an)
   function call(e, c) {
-    if (!c.now) return null; const tp = tipico(e, c.T), b = e.w ? e.book : books[e.id], r = c.r, bk = b && Date.now() - b.at < 18e4 ? b.total : e.odds?.live?.total && !e.w ? e.odds.live.total : null, mid = Math.floor(bk || r.m) + .5, left = c.ot ? c.left : c.left, k = left < .8 ? .78 : left < 1.5 ? .92 : 1, L = []; // ganz am Ende war die App im Test zu optimistisch
+    if (!c.now) return null; const tr = echt(e), tp = tr ? null : tipico(e, c.T), b = e.w ? e.book : books[e.id], r = c.r, bk = tr ? tr.x : b && Date.now() - b.at < 18e4 ? b.total : e.odds?.live?.total && !e.w ? e.odds.live.total : null, mid = Math.floor(bk || r.m) + .5, left = c.ot ? c.left : c.left, k = left < .8 ? .78 : left < 1.5 ? .92 : 1, L = []; // ganz am Ende war die App im Test zu optimistisch
     for (const x of tp ? tp.L.map(y => y.x) : [-3, -2, -1, 0, 1, 2, 3].map(d => mid + d)) { if (x < r.T) continue; const p = Engine.over(r, x), up = p >= .5, q = .5 + (Math.max(p, 1 - p) - .5) * k, y = tp?.L.find(y => y.x === x); L.push({ x, up, p: Math.min(q, .97), o: y ? (up ? y.ov : y.un) : null }); } if (!L.length) return null;
     // Zusatz: nächste Zahl mit 90 % (geprüft: 1.813 NBA-Spiele, 89 bis 91 % richtig), meist außerhalb der Tipico-Liste
     let far = null; const need = Math.min(.95, .5 + .4 / k); for (let d = 1; d < 90 && !far; d++) for (const up of [1, 0]) { const x = mid + (up ? -d : d); if (x < r.T || L.some(y => y.x === x)) continue; const p = Engine.over(r, x), q = up ? p : 1 - p; if (q >= need && (!far || q > far.q)) far = { x, up: !!up, q }; }
-    return { L, best: L.reduce((a, b) => b.p > a.p ? b : a), mid, real: !!bk, far, tp };
+    return { L, best: L.reduce((a, b) => b.p > a.p ? b : a), mid, real: !!bk, far, tp, tr };
   }
   // Ampel für Zahlen, die es bei Tipico wirklich gibt. NBA-Test, beste Zahl im Bereich ±3: Halbzeit 58 %, 12 Min. 62 %, 5 Min. 71 %, 3 Min. 75 %, 1 Min. 84 %
   const say = p => p >= .78 ? ['Starker Tipp', 'good'] : p >= .7 ? ['Guter Tipp', 'good'] : p >= .64 ? ['Leicht im Vorteil', ''] : ['Noch warten', 'weak'];
   function callBox(e, c) {
     const z = call(e, c); if (!z) return ''; const b = z.best, [w, k] = say(b.p), W = x => x.up ? 'ÜBER' : 'UNTER', q = num(Math.ceil(100 / b.p) / 100), f = z.far;
     const wann = b.p >= .7 || c.ot ? '' : c.left > 6 ? 'Schau in den letzten 5 Minuten wieder rein, dann sind die Tipps deutlich stärker.' : 'Gleich wird es stärker, die letzten 3 Minuten sind am besten.';
-    return `<section class="call ${b.up ? 'up' : 'dn'} ${k}"><small>Bester Tipp mit Tipico-Zahl</small><h2>${W(b)} ${ln(b.x)}</h2><div class="pq"><strong>${pc(b.p)}</strong><span>${w}</span></div><p>Es stehen ${e.home.score + e.away.score} Punkte, am Ende werden es etwa ${Math.round(c.r.mean)}. ${wann}</p><p class="rule">Lohnt sich nur ab Quote <b>${q}</b></p></section><section><h3>Diese Zahlen stehen jetzt etwa bei Tipico</h3>${z.L.map(x => `<div class="cl${x === b ? ' top' : ''}${x.o ? ' q' : ''}"><b>${ln(x.x)}</b><span class="${x.p < .53 ? 'mut' : x.up ? 'ok' : 'bl'}">${x.p < .53 ? 'offen' : W(x)}</span>${x.o ? `<small>ca. ${num(x.o)}</small>` : ''}<i>${pc(x.p)}</i></div>`).join('')}<p class="note">${z.tp ? 'Geschätzt aus deinem Tipico-Bild und den Live-Linien der anderen Anbieter. Die echte Quote siehst du nur bei Tipico.' : z.real ? 'Nach den Live-Linien der Wettanbieter.' : 'Gerade kommt keine Live-Linie, die App nimmt ihre eigene Erwartung.'} ${z.tp ? '' : 'Tipico selbst ist nicht dabei, die Zahlen können ein paar Punkte abweichen. Mach einen Tipico-Screenshot, dann gleicht die App sie an.'}${f ? ` Falls Tipico mehr Zahlen zeigt: ${W(f)} ${ln(f.x)} hat etwa 90 %.` : ''}</p></section>`;
+    return `<section class="call ${b.up ? 'up' : 'dn'} ${k}"><small>Bester Tipp mit Tipico-Zahl</small><h2>${W(b)} ${ln(b.x)}</h2><div class="pq"><strong>${pc(b.p)}</strong><span>${w}</span></div><p>Es stehen ${e.home.score + e.away.score} Punkte, am Ende werden es etwa ${Math.round(c.r.mean)}. ${wann}</p><p class="rule">Lohnt sich nur ab Quote <b>${q}</b></p></section><section><h3>Diese Zahlen stehen jetzt etwa bei Tipico</h3>${z.L.map(x => `<div class="cl${x === b ? ' top' : ''}${x.o ? ' q' : ''}"><b>${ln(x.x)}</b><span class="${x.p < .53 ? 'mut' : x.up ? 'ok' : 'bl'}">${x.p < .53 ? 'offen' : W(x)}</span>${x.o ? `<small>ca. ${num(x.o)}</small>` : ''}<i>${pc(x.p)}</i></div>`).join('')}<p class="note">${z.tr ? 'Rund um die echte Tipico-Linie.' : z.tp ? 'Geschätzt aus deinem Tipico-Bild und den Live-Linien der anderen Anbieter. Die echte Quote siehst du nur bei Tipico.' : z.real ? 'Nach den Live-Linien der Wettanbieter.' : 'Gerade kommt keine Live-Linie, die App nimmt ihre eigene Erwartung.'} ${z.tp || z.tr ? '' : 'Tipico selbst ist nicht dabei, die Zahlen können ein paar Punkte abweichen. Mach einen Tipico-Screenshot, dann gleicht die App sie an.'}${f ? ` Falls Tipico mehr Zahlen zeigt: ${W(f)} ${ln(f.x)} hat etwa 90 %.` : ''}</p></section>`;
   }
   function tipTab(e, c) {
     const { r, now, pre } = c, o = e.odds, lv = o?.live, odd = x => x > 1 ? num(x) : '–'; let H = '';
@@ -310,7 +340,8 @@
     if (man(e) && (e.nos || e.unsure)) return askBox(e) + shotBox(e, null);
     if (run(e)) H += !e.got ? '<section class="msg">Live-Stand wird geholt …</section>' : '<section class="msg"><b>Das Spiel müsste laufen.</b> Die Quelle hat noch keinen Live-Stand. Er erscheint hier von selbst. Oder mach bei Tipico einen Screenshot mit Spielstand und Über/Unter. <button class="go alt full" data-start="1" style="margin-top:12px">Stand selbst eintragen</button></section>';
     if (!e.demo) H += (e.ask ? askBox(e) : '') + (scans[e.id] || scanMsg || man(e) ? shotBox(e, c) : '') + (e.ask ? '' : askBox(e));
-    const alt = scans[e.id], T1 = e.home.score + e.away.score; if (alt?.cal && now && !e.demo && !scanMsg && T1 - alt.T > 4 && tipico(e, T1) && call(e, c)) return callBox(e, c) + calBox(e) + timeBox(e) + shotBox(e, null) + oddsBox(e, c) + `<button class="go alt full" data-unshot="1">Screenshot entfernen</button>`;
+    const alt = scans[e.id], T1 = e.home.score + e.away.score; if (alt?.cal && now && !e.demo && !scanMsg && T1 - alt.T > 4 && tipico(e, T1) && call(e, c)) return tipBox(e, c) + callBox(e, c) + calBox(e) + timeBox(e) + shotBox(e, null) + oddsBox(e, c) + `<button class="go alt full" data-unshot="1">Screenshot entfernen</button>`;
+    if (now) H += tipBox(e, c);
     if (scans[e.id] && !e.demo) H += calBox(e);
     if (scans[e.id] && !e.demo) return H + timeBox(e) + oddsBox(e, c) + `<button class="go alt full" data-unshot="1">Screenshot entfernen</button>`;
     if (now && !(man(e) && !e.odds?.live) && call(e, c)) { const o = oddsBox(e, c); return H + callBox(e, c) + timeBox(e) + (e.demo || scans[e.id] || scanMsg || man(e) ? '' : shotBox(e, c)) + (o ? `<details class="od"${openG.o ? ' open' : ''} data-g="o"><summary><span>Live-Quoten der Anbieter</span><b></b><i></i></summary>${o}</details>` : ''); }
