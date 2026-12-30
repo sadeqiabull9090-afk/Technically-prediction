@@ -12,7 +12,7 @@
   };
   // Zählwerte eines normalen Spiels je Liga (beide Teams), für "heute gegen normal"
   const K0 = { v: 198, fga: 176, fgm: 83, m3: 25, a3: 70, ftm: 35, fta: 45, or: 22, dr: 66, to: 27, fo: 38, tm: 11, lc: 9 };
-  let WW = null; const PW = () => WW || root.Weights || { K: {}, pro: {}, college: {} }, grp = lg => /^w\d|^fiba/.test(lg) ? 'world' : /college/.test(lg) ? 'college' : 'pro', KK = lg => ({ ...K0, ...(PW().K[lg] || {}) });
+  let WW = null; const PW = () => WW || root.Weights || { K: {}, pro: {}, college: {} }, grp = lg => /^x-|^fiba/.test(lg) ? 'world' : /college/.test(lg) ? 'college' : 'pro', KK = lg => ({ ...K0, ...(PW().K[lg] || {}) });
 
   function cdf(z) {
     const t = 1 / (1 + .2316419 * Math.abs(z)), p = .3989422804 * Math.exp(-z * z / 2) * t * (.31938153 + t * (-.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));

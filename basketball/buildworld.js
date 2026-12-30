@@ -1,10 +1,8 @@
-// node buildworld.js <ordner mit Spieltagen ID.json von TheSportsDB> -> hist/w*.json (Ergebnisse) und hist/plan.json (Spielplan, alle Ligen)
-const fs = require('fs'), path = require('path'), { World } = require('./world.js'), dir = process.argv[2], plan = {};
-for (const f of fs.readdirSync(dir).filter(f => /^\d+\.json$/.test(f))) {
-  const id = f.slice(0, -5), j = JSON.parse(fs.readFileSync(path.join(dir, f))), d = World.merge({ rows: {}, plan: {}, names: {}, logos: {} }, j.ev, 'w' + id); if (!j.ev.length || !World.L[id]) continue;
-  const rows = Object.values(d.rows).sort((a, b) => a[0] - b[0]); fs.writeFileSync(`hist/w${id}.json`, JSON.stringify({ at: Date.now(), rows, names: d.names }));
-  const near = Object.fromEntries(rows.filter(r => r[0] > Date.now() - 2 * 864e5).map(r => [r[11], r])); plan[id] = { s: j.season, at: Date.now(), rows: near, plan: d.plan, names: {}, logos: {} };
-  for (const x of [...Object.values(d.plan), ...Object.values(near)]) for (const k of [x[1], x[2]]) { plan[id].names[k] = d.names[k]; if (d.logos[k]) plan[id].logos[k] = d.logos[k]; }
-  console.log(id, World.name('w' + id), rows.length, 'mit Vierteln', rows.filter(r => r[7]).length, 'Plan', Object.keys(d.plan).length);
-}
-fs.writeFileSync('hist/plan.json', JSON.stringify(plan));
+// node buildworld.js state.json -> hist/x-*.json (Ergebnisse je Liga) und hist/plan.json (Teams, Ligen, Spielplan). state.json kommt aus training/crawl.py
+const fs = require('fs'), { World } = require('./world.js'), S = JSON.parse(fs.readFileSync(process.argv[2])), now = Date.now(), SKIP = /friend|3x3|u1[4-9]|u2[0-3]|national-(basketball|collegiate)-association|national-basketball-association|womens-national|^australia-national/;
+const P = { leagues: {}, teams: {}, games: [] }, R = {}, all = Object.values(S.M).filter(m => !SKIP.test(m[6]));
+for (const m of all) { const [time, h, a, hg, ag, st, c, cn, land, slug] = m, t = Date.parse(time); if (st === 'finished' && +hg + +ag > 60) (R[c] ||= []).push([t, h, a, +hg, +ag, 0, 1, 0, 0, 0, 0, World.gid(t, h, a)]); }
+for (const m of all) { const [time, h, a, , , st, c, cn, land, slug, hn, an, hl, al] = m, t = Date.parse(time); P.leagues[c] ||= World.title(c, cn, land); for (const [s, n, l] of [[h, hn, hl], [a, an, al]]) P.teams[s] ||= [n, World.file(l)]; if (t > now - 432e5 && t < now + 30 * 864e5 && /upcoming|live/.test(st)) P.games.push([t, h, a, c, slug]); }
+for (const f of fs.readdirSync('hist').filter(f => /^(w\d+|x-.*)\.json$/.test(f))) fs.unlinkSync('hist/' + f);
+let n = 0; for (const c in R) { n += R[c].length; fs.writeFileSync(`hist/x-${c}.json`, JSON.stringify({ rows: R[c].sort((x, y) => x[0] - y[0]) })); }
+P.games.sort((x, y) => x[0] - y[0]); fs.writeFileSync('hist/plan.json', JSON.stringify(P)); console.log(Object.keys(P.leagues).length, 'Ligen', Object.keys(P.teams).length, 'Teams', n, 'Ergebnisse', P.games.length, 'kommende Spiele');
