@@ -106,21 +106,23 @@
     const now = Date.now(), have = new Set(events.map(e => e.id)); for (const g of World.plan().games) { if (g[0] < now - 432e5 || g[0] > now + 1728e5) continue; const e = World.event(g); if (have.has(e.id)) continue; have.add(e.id); events.push(e); }
   }
   const wwin = (e, now) => e.w && !e.done && now > e.t - 3e5 && now < e.t + 126e5;
+  // Quelle erneuert alle 31 bis 33 s. Den Moment des Wechsels merken und kurz vor dem nächsten alle 2 s nachsehen, unabhängig von der Uhr des Handys.
+  function due(e, up) { const now = Date.now(), gap = now - (e.seenAt || 0); e.seenAt = now; if (e.up !== up) { const exact = e.up && gap < 4000; e.up = up; e.tries = 0; e.next = now + (exact ? 30500 : e.up0 ? 25000 : 2000); e.up0 = 1; } else e.next = now + (++e.tries < 18 ? 2000 : 10000); }
   async function wone(e) {
-    e.asked = Date.now(); let m; try { m = (await ask('match/?sport=basketball&slug=' + encodeURIComponent(e.slug))).match; } catch (x) { if (/404/.test(x.message)) e.asked += 3e5; else detail.bad = open === e.id; return false; }
+    e.asked = Date.now(); let m; try { const d = await ask('match/?sport=basketball&slug=' + encodeURIComponent(e.slug)); m = d.match; due(e, d.updated); } catch (x) { if (/404/.test(x.message)) e.asked += 3e5; else detail.bad = open === e.id; return false; }
     const T0 = e.home.score + e.away.score, was = e.state; if (!World.apply(e, m)) { e.asked += 6e5; return false; } if (open === e.id) { gotAt = Date.now(); detail.bad = false; }
     if (e.done && was !== 'post') { (extra[e.lg] ||= {})[e.id] = [e.t, e.home.id, e.away.id, e.home.score, e.away.score, 0, 1, 0, 0, 0, 0, e.id]; wsave(); } return was !== e.state || T0 !== e.home.score + e.away.score;
   }
   // Takt: offenes Spiel alle 12 s, sonst reihum eine Abfrage alle 2,5 s (Quelle erlaubt rund 10.000 am Tag und erneuert alle 30 s)
   setInterval(async () => {
     if (document.hidden || wbusy > 1) return; const now = Date.now(), o = open && find(open); let e = null;
-    if (o?.w) { if (!o.done && now - (o.asked || 0) > (wwin(o, now) ? 12e3 : 3e5)) e = o; } else if (o && !o.demo && !o.shot && /^w?nba$/.test(o.lg) && !o.done) { if (now - (o.bask || 0) > 15e3) { o.bask = now; bookFor(o); } }
+    if (o?.w) { if (!o.done && wbusy < 1 && (wwin(o, now) ? now >= (o.next || 0) && now - (o.asked || 0) > 1900 : now - (o.asked || 0) > 3e5)) e = o; } else if (o && !o.demo && !o.shot && /^w?nba$/.test(o.lg) && !o.done) { if (now >= (o.next || 0) && now - (o.bask || 0) > 1900) { o.bask = now; bookFor(o); } }
     else if (!open && now - wlast > 2500) { wlast = now; const q = events.filter(x => wwin(x, now) && now - (x.asked || 0) > 6e4); e = q.sort((a, b) => (a.asked || 0) - (b.asked || 0))[0]; }
     if (!e) return; wbusy++; const ch = await wone(e).catch(() => false); wbusy--; if (!open && ch) list(); else if (open === e.id && hist[e.lg]) render(e, hist[e.lg], false);
   }, 500);
   // NBA und WNBA: Stand kommt von ESPN, die Live-Linien der Wettanbieter von SportScore
   const slug = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').replace(/^la-clippers$/, 'los-angeles-clippers');
-  async function bookFor(e) { const a = slug(e.home.name), b = slug(e.away.name); for (const s of e.bslug ? [e.bslug] : [a + '-vs-' + b, b + '-vs-' + a]) try { const m = (await ask('match/?sport=basketball&slug=' + s)).match; if (Math.abs(Date.parse(m.time) - e.t) > 432e5) continue; e.bslug = s; const k = World.book(m); if (k) (books[e.id] = k); return; } catch { } if (!e.bslug) e.bask = Date.now() + 6e5; }
+  async function bookFor(e) { const a = slug(e.home.name), b = slug(e.away.name); for (const s of e.bslug ? [e.bslug] : [a + '-vs-' + b, b + '-vs-' + a]) try { const d = await ask('match/?sport=basketball&slug=' + s), m = d.match, fresh = e.up !== d.updated; if (Math.abs(Date.parse(m.time) - e.t) > 432e5) continue; e.bslug = s; due(e, d.updated); const k = fresh && World.book(m); if (k) books[e.id] = { ...k, T: (+m.home_score || 0) + (+m.away_score || 0), p: live(e) ? prog(e) : 0 }; return; } catch { } if (!e.bslug) e.bask = Date.now() + 6e5; }
   async function wleague(lg) {
     let h; try { h = await get('hist/' + lg + '.json'); } catch { h = { rows: [] }; } const by = Object.fromEntries(h.rows.map(r => [r[11], r])); Object.assign(by, extra[lg] || {}); const names = {}, T = World.plan().teams; for (const r of Object.values(by)) for (const k of [r[1], r[2]]) names[k] = T[k]?.[0] || k;
     return hist[lg] = { names, got: Date.now(), matches: Object.values(by).map(Data.match).sort((a, b) => a.t - b.t) };
@@ -140,7 +142,7 @@
   async function detail(first, force) {
     const run = opened, id = open, e0 = find(id); if (!e0) { if (events.length) location.hash = ''; return; }
     if (first) head(e0);
-    if (!e0.demo && !e0.shot && !e0.w && (force || Date.now() - (sumAt[id] || 0) > (live(e0) ? 4500 : e0.done ? 9e5 : 6e4))) {
+    if (!e0.demo && !e0.shot && !e0.w && (force || Date.now() - (sumAt[id] || 0) > (live(e0) ? 2700 : e0.done ? 9e5 : 6e4))) {
       sumAt[id] = Date.now(); try { const s = await get(`${API}${e0.lg}/summary?event=${encodeURIComponent(id)}`, true); sums[id] = s; const e = find(id); if (e) merge(e, s); detail.bad = false; gotAt = Date.now(); } catch { sumAt[id] = 0; detail.bad = true; }
     }
     if (e0.w && first) { if (wwin(e0, Date.now()) || !e0.book) wone(e0).then(() => { const e = find(id); if (open === id && e && hist[e.lg]) render(e, hist[e.lg], false); }); wteams(e0); }
@@ -162,7 +164,8 @@
     // Live-Linien mehrerer Wettanbieter (Median). Ändern sie sich lange nicht, obwohl Punkte fallen, zählen sie weniger.
     const b = e.w ? e.book : books[e.id]; if (b && Date.now() - b.at < 9e4 && b.x > T) {
       const k = b.rows.map(x => x.total + '/' + x.ov).join(), s = seen[e.id]; if (!s || s.k !== k) seen[e.id] = { k, T, sure: !!s, old: s?.b ?? null, b: b.total, hist: [...(s?.hist || []), { at: Date.now(), x: b.total, T }].slice(-12) }; const z = seen[e.id], age = (T - z.T) / Math.max(2, pre.t / (LG(e).per * LG(e).len)); if (age > 6) return null;
-      const x = b.x + (age > 1 ? 0 : 0); return x <= T ? null : { x, w: .85 * (1 - age / 8), age, many: b };
+      // NBA und WNBA: Punkte und Uhr sind frischer als die Quoten. Neue Punkte sofort einrechnen, vergangene Zeit abziehen.
+      const x = b.T > 0 && T >= b.T && prog(e) >= b.p ? b.x + T - b.T - pre.t / (LG(e).per * LG(e).len) * Math.min(3, prog(e) - b.p) : b.x; return x <= T ? null : { x, w: .85 * (1 - age / 8), age, many: b };
     }
     const o = e.odds?.live, x = Engine.fairLine(o, 14), L = LG(e); if (!x || e.period > L.per) return null; const k = o.total + '|' + o.ov + '|' + o.un, s = seen[e.id], p = prog(e);
     if (!s || s.k !== k) seen[e.id] = { k, p, T, sure: !!s, old: s?.x, x: o.total }; const z = seen[e.id], age = p - z.p; if (age > 8) return null;
@@ -251,8 +254,9 @@
   const askBox = e => !man(e) ? '' : `<section class="${e.unsure || e.ask ? 'best' : ''}"><h3>${e.unsure || e.ask ? 'Bitte kurz prüfen' : 'Stand aus dem Bild'}</h3>${e.typed ? '<p>Trag den Stand ein, den du bei Tipico siehst.</p>' : e.unsure ? '<p>Der Spielstand war schwer zu lesen.</p>' : ''}<div class="fix"><label>${esc(e.home.short)}<input id="fh" type="number" inputmode="numeric" value="${e.nos ? '' : e.home.score}"></label><label>${esc(e.away.short)}<input id="fa" type="number" inputmode="numeric" value="${e.nos ? '' : e.away.score}"></label></div><div class="seg">${Array.from({ length: LG(e).per }, (_, i) => `<button data-per="${i + 1}" aria-pressed="${e.period === i + 1}">${i + 1}. ${LG(e).per === 2 ? 'HZ' : 'V'}</button>`).join('')}</div><p>Noch <b id="secv">${mm(e.sec)}</b> im ${part(e)}${e.ask ? ', die Uhr war nicht im Bild' : ''}</p><input id="sec" type="range" min="0" max="${LG(e).len * 60}" step="5" value="${e.sec}" aria-label="Restzeit im Abschnitt">${e.unsure || e.ask ? '<button class="go full" data-ok="1">Stimmt so</button>' : ''}<p class="note">Von ${time(e.at || e.t)} Uhr. Dieses Spiel läuft hier nicht von selbst weiter. Für neue Zahlen mach einen neuen Screenshot.${e.odds ? '' : ' Im Bild war keine Über/Unter-Quote. Mit ihr wird die Prognose deutlich besser.'}</p></section>`;
   // Live-Linien der Wettanbieter mit Bewegung und der Chance laut App
   function oddsBox(e, c) {
+    const neu = Date.now() - ((seen[e.id]?.hist || []).slice(-1)[0]?.at || 0) < 4000 && (seen[e.id]?.hist || []).length > 1;
     const b = e.w ? e.book : books[e.id]; if (!b) return ''; const z = seen[e.id], H = (c.now && z?.hist || []).map(x => x.x).filter((x, i, a) => !i || x !== a[i - 1]).slice(-5), d = z?.old != null && c.now ? b.total - z.old : 0, old = Date.now() - b.at > 9e4, f = x => x.toFixed(x % 1 ? 1 : 0).replace('.', ',');
-    return `<section class="odds"><h3>${c.now ? 'Live-Quoten' : 'Quoten'} Über/Unter</h3><div class="big3"><b>${f(b.total)}</b><span class="${d > 0 ? 'ok' : d < 0 ? 'no' : ''}">${d ? (d > 0 ? '▲ +' : '▼ −') + f(Math.abs(d)) : ''}</span></div>${H.length > 1 ? `<p class="note" style="margin:0 0 8px">Verlauf: ${H.map(f).join(' → ')}</p>` : ''}<div class="bk hd"><span>Anbieter</span><b>Linie</b><b>Über</b><b>Unter</b></div>${b.rows.slice(0, 8).map(x => { const p = Engine.over(c.r, x.total); return `<div class="bk"><span>${esc(x.by === 'BET365' ? 'Bet365' : x.by === '12bet' ? '12Bet' : x.by)}<small>App: ${Math.abs(p - .5) < .05 ? 'etwa 50/50' : p > .5 ? 'Über ' + pc(p) : 'Unter ' + pc(1 - p)}</small></span><b>${f(x.total)}</b><b class="ok">${num(x.ov)}</b><b class="bl">${num(x.un)}</b></div>`; }).join('')}<p class="note">${old ? 'Gerade kommen keine neuen Quoten. ' : ''}Ändern sich etwa alle 30 Sekunden von selbst. Tipico selbst ist nicht dabei, liegt aber meist nah an diesen Anbietern.</p></section>`;
+    return `<section class="odds"><h3>${c.now ? 'Live-Quoten' : 'Quoten'} Über/Unter</h3><div class="big3${neu ? ' neu' : ''}"><b>${f(b.total)}</b><span class="${d > 0 ? 'ok' : d < 0 ? 'no' : ''}">${d ? (d > 0 ? '▲ +' : '▼ −') + f(Math.abs(d)) : ''}</span></div>${H.length > 1 ? `<p class="note" style="margin:0 0 8px">Verlauf: ${H.map(f).join(' → ')}</p>` : ''}<div class="bk hd"><span>Anbieter</span><b>Linie</b><b>Über</b><b>Unter</b></div>${b.rows.slice(0, 8).map(x => { const p = Engine.over(c.r, x.total); return `<div class="bk"><span>${esc(x.by === 'BET365' ? 'Bet365' : x.by === '12bet' ? '12Bet' : x.by)}<small>App: ${Math.abs(p - .5) < .05 ? 'etwa 50/50' : p > .5 ? 'Über ' + pc(p) : 'Unter ' + pc(1 - p)}</small></span><b>${f(x.total)}</b><b class="ok">${num(x.ov)}</b><b class="bl">${num(x.un)}</b></div>`; }).join('')}<p class="note">${old ? 'Gerade kommen keine neuen Quoten. ' : ''}${e.w ? 'Die Quelle erneuert die Quoten etwa alle 32 Sekunden, die App holt sie sofort.' : 'Quoten etwa alle 32 Sekunden neu, Punkte und Prozente alle 3 Sekunden.'} Tipico selbst ist nicht dabei, liegt aber meist nah an diesen Anbietern.</p></section>`;
   }
   const timeBox = e => e.w && !e.man && live(e) && !e.brk && e.period <= LG(e).per ? `<section><h3>Restzeit im ${part(e)}: <span id="secv">${Math.max(1, Math.round(shown(e) / 60))} Min.</span></h3><input id="sec" type="range" min="0" max="${LG(e).len * 60}" step="15" value="${Math.round(shown(e) / 15) * 15}" aria-label="Restzeit im Viertel"><p class="note">${e.fix ? 'Von dir eingestellt, läuft geschätzt weiter.' : 'Geschätzt, die Quelle nennt keine genaue Uhr. Schieb den Regler, wenn es bei Tipico anders steht.'}</p></section>` : '';
   function tipTab(e, c) {
@@ -345,10 +349,10 @@
   for (const t of ['pointerdown', 'pointerup']) document.addEventListener(t, () => { press = Date.now(); }, { passive: true });
   setInterval(async () => {
     const e = open && !isDemo(open) && find(open); if (!e || !live(e) || document.hidden) return;
-    if (man(e)) return; if (e.w && Date.now() - press > 700 && !busyShot) { if ($('age')) $('age').textContent = gotAt ? 'Daten vor ' + Math.max(0, Math.round((Date.now() - (e.got || gotAt)) / 1000)) + ' s geholt' : ''; if (document.activeElement?.id !== 'sec' && hist[e.lg]) render(e, hist[e.lg], false); return; } if (e.w) return;
+    if (man(e)) return; if (e.w && Date.now() - press > 700 && !busyShot) { if ($('age')) { const n = Math.ceil(((e.next || 0) - Date.now()) / 1000); $('age').textContent = e.book ? (n > 0 ? n > 2 ? `Neue Quoten in ${n} s` : 'Neue Quoten kommen …' : 'Neue Quoten kommen …') : ''; } if (document.activeElement?.id !== 'sec' && hist[e.lg]) render(e, hist[e.lg], false); return; } if (e.w) return;
     if ($('age')) $('age').textContent = gotAt ? 'Daten vor ' + Math.max(0, Math.round((Date.now() - gotAt) / 1000)) + ' s geholt' : '';
     if (busyShot) return;
-    if (!asking && Date.now() - (sumAt[e.id] || 0) >= 5000) { asking = true; try { await detail(); } finally { asking = false; } return; }
+    if (!asking && Date.now() - (sumAt[e.id] || 0) >= 2900) { asking = true; try { await detail(); } finally { asking = false; } return; }
     const h = hist[e.lg]; if (!h || Date.now() - press < 700) return;
     render(e, h, false);
   }, 1000);
