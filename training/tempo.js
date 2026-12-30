@@ -1,0 +1,10 @@
+const fs=require('fs'),R='/home/user/technically-prediction/',{Sim}=require(R+'sim.js'),{Model}=require(R+'model.js'),M=Model.sim,J=f=>JSON.parse(fs.readFileSync(f)),N=Sim.N;
+// Posterior des Spieltempos: Gamma(k+n, k+mu); 3-Punkt-Näherung (Gauss) um den Mittelwert
+const pts=(mean,sh)=>{const s=1/Math.sqrt(sh),q=Math.sqrt(3)*s;return[[mean*Math.max(.05,1-q+s*s/2),1/6],[mean*(1-s*s*.0),2/3],[mean*(1+q),1/6]]};
+const cum=t=>{let a=0,tot=0;for(let b=0;b<18;b++){const h=Math.exp(M.bin[b]);tot+=5*h;a+=Math.max(0,Math.min(5,t-b*5))*h}return a/tot};
+const mixrun=(T,n,mu,k,g,base=[0,0])=>{const mean=k?(k+n)/(k+mu*g)*g:g,Q=k?pts(mean,k+n):[[g,1]],P=new Float64Array(N*N),nx=[0,0,0];for(const[u,w]of Q){const l=Math.log(u),r=Sim.run(T,[base[0]+l,base[1]+l]);r.P.forEach((v,i)=>P[i]+=w*v);r.next.forEach((v,i)=>nx[i]+=w*v)}return{P,next:nx}};
+module.exports={mixrun,cum};
+const lls=(r,sc,y,ny)=>{let o=0,d=y[0]-y[1];for(let i=0;i<N;i++)for(let j=0;j<N;j++){const q=sc[0]+i-sc[1]-j;if(Math.sign(q)===Math.sign(d))o+=r.P[i*N+j]}const a=Math.min(N-1,y[0]-sc[0]),b=Math.min(N-1,y[1]-sc[1]);return[-Math.log(Math.max(1e-6,o)),-Math.log(Math.max(1e-6,r.P[a*N+b])),-Math.log(Math.max(1e-6,ny===2?r.next[2]:1-r.next[2])),-Math.log(Math.max(1e-6,r.next[ny]))]};module.exports.lls=lls;
+if(require.main===module){const B=Date.parse('2026-10-15'),lr=J(__dirname+'/e2/lr.json').filter(r=>r.mk&&r.G.length===r.y[0]+r.y[1]),tr=lr.filter((r,i)=>r.t<B&&i%3===0),te=lr.filter(r=>r.t>=B);
+ const ev=(Q,k,g)=>{const s=[0,0,0,0];for(const r of Q){r.T||=Sim.table(M,{m:r.m,sc:r.sc,lam:r.P,red:r.z.map(z=>z.red||0)});r.f||=[0,1].map(i=>Sim.push(M,r.z[i],r.z[1-i],r.P[i],r.P[1-i],r.m));const x=r.G.filter(q=>q[0]>r.m).sort((a,b)=>a[0]-b[0])[0];lls(mixrun(r.T,r.sc[0]+r.sc[1],(r.P[0]+r.P[1])*cum(r.m),k,g,r.f),r.sc,r.y,x?x[1]:2).forEach((v,i)=>s[i]+=v)}return s.map(v=>(v/Q.length).toFixed(4)).join(' ')};
+ console.log('lernen',tr.length,'prüfen',te.length,'Spalten: Sieger, Endstand, noch ein Tor, nächstes Tor (kleiner ist besser)');for(const k of[0,4,8,15,30,60])console.log('k',k,'lernen',ev(tr,k,1),'| prüfen',ev(te,k,1))}

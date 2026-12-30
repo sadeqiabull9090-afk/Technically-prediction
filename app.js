@@ -103,7 +103,8 @@
     const rank = g => { const i = TOP.findIndex(x => x.test(g[0].league)); return i >= 0 ? i : /friendly/i.test(g[0].league) ? 99 : 50; };
     const pick = e => {
       const v = verdicts[e.id]; if (!v || v.none || e.done || !v.tip) return ''; const { w, n, first } = v.tip, s = tab === 'safe' && sure(e), tm = ymd(new Date(e.t)) > ymd(day());
-      return `${s ? `<em class="sure">${tab === 'safe' && tm ? 'Morgen: ' : ''}${esc(s.t)}, ${sp(s.p)}</em>` : ''}${s && s.t === w.t ? '' : `<em class="${!s && w.p >= .95 ? 'sure' : w.p < .5 ? 'nx' : ''}">Tipp: ${esc(w.t)}, ${pc(w.p)}</em>`}<em class="nx">${first ? 'Erstes' : 'Nächstes'} Tor: ${esc(n.t)}, ${pc(n.p)}</em>`;
+      const m = s || v.main, em = (c, t) => `<em class="${c}">${t}</em>`;
+      return (m ? em(m.p >= .95 ? 'sure' : '', `${tab === 'safe' ? tm ? 'Morgen: ' : 'Sicher: ' : 'Haupttipp: '}${esc(m.t)}, ${sp(m.p)}`) : em('nx', 'Kein Haupttipp, zu unsicher')) + (m && m.t === w.t ? '' : em('nx', `Sieger: ${esc(w.t.replace(/ gewinnt$/, ''))}, ${pc(w.p)}${w.p < .5 ? ' (unsicher)' : ''}`)) + (n.p >= .5 ? em('nx', `${first ? 'Erstes' : 'Nächstes'} Tor: ${esc(n.t)}, ${pc(n.p)}`) : '');
     };
     const row = e => `<button class="m" data-id="${esc(e.id)}"><time class="${live(e) ? 'lv' : ''}" data-clock="${esc(e.id)}">${esc(clock(e))}</time><span><span>${crest(e.home)}${esc(e.home.name)}</span><span>${crest(e.away)}${esc(e.away.name)}</span></span><b>${e.state === 'pre' || off(e) ? '' : e.home.score + '<br>' + e.away.score}</b>${pick(e)}</button>`;
     const intro = tab === 'safe' && !snap ? `<p class="note">Nur Tipps, die mindestens 95 % erreichen. Im Test mit neuen Spielen trafen davon etwa 96 von 100. Die Quoten sind dafür sehr niedrig, und etwa jeder 25. Tipp geht trotzdem schief.</p>` : '';
@@ -196,10 +197,11 @@
 
   // Sicherheit in Worten. "Fast sicher" ab 98 %: im Test traf das in 183 von 184 Spielen zu
   const level = p => p >= .98 ? ['Fast sicher', 5] : p >= .85 ? ['Sehr hoch', 4] : p >= .7 ? ['Hoch', 3] : p >= .5 ? ['Mittel', 2] : ['Offen', 1];
-  // Tipp mit mindestens 95 % Wahrscheinlichkeit, sonst null
-  function safeTip(e, c) {
+  // Tipp ab einer Mindest-Wahrscheinlichkeit, sonst null. .95 = sicherer Tipp, .85 = Haupttipp (im Test 9 von 10 richtig)
+  function safeTip(e, c, min = .95) {
     if (e.done || Math.min(...c.pre.sample) < 6 || (live(e) && !c.now)) return null;
-    const s = Sim.safe(c.G, c.now ? [e.home.score, e.away.score] : [0, 0]).find(x => !(e.af && !c.now && x.k === 'over' && x.p < .96)); if (!s) return null; const h = e.home.short, a = e.away.short, f = n => n + ',5 Tore';
+    // kleine Ligen: "über 0,5" vor dem Anpfiff erst ab 96 % als sicher zeigen, sonst trifft es zu selten
+    const s = Sim.safe(c.G, c.now ? [e.home.score, e.away.score] : [0, 0], min).find(x => !(min >= .95 && e.af && !c.now && x.k === 'over' && x.p < .96)); if (!s) return null; const h = e.home.short, a = e.away.short, f = n => n + ',5 Tore';
     return { p: s.p, g: s.g, at: Date.now(), t: { home: h + ' gewinnt', away: a + ' gewinnt', nota: h + ' verliert nicht (1X)', noth: a + ' verliert nicht (X2)', hs: h + ' trifft', as: a + ' trifft', over: 'Über ' + f(s.x), under: 'Unter ' + f(s.x) }[s.k] };
   }
   // Klare Ansage zu jedem Spiel: wer gewinnt und wer das nächste Tor schießt
@@ -281,10 +283,11 @@
       <div class="tri" role="img" aria-label="Chancen">${['home', 'draw', 'away'].map(k => `<i class="${k}" style="flex-grow:${Math.max(.02, r[k])}"></i>`).join('')}</div><div class="trl">${[['home', e.home.short], ['draw', 'Remis'], ['away', e.away.short]].map(([k, t]) => `<span><b>${pc(r[k])}</b>${esc(t)}</span>`).join('')}</div>
       ${e.done ? `<p class="${real === A.k ? 'ok' : 'no'}">${real === A.k ? 'Richtig vorhergesagt' : 'Falsch vorhergesagt'}</p>` : ''}</section>`;
     if (!e.done) { // Mein Tipp: alles Wichtige auf einen Blick
-      const T = tips(e, c), s = safeTip(e, c), gn = e.home.score + e.away.score, sure = p => p >= .95 ? 'Sehr sicher' : p >= .75 ? 'Ziemlich sicher' : p >= .6 ? 'Wahrscheinlich' : p >= .45 ? 'Knapp' : 'Sehr offen';
+      const T = tips(e, c), m = safeTip(e, c, .85), s = safeTip(e, c), gn = e.home.score + e.away.score, word = p => p >= .95 ? 'Sehr sicher' : p >= .75 ? 'Ziemlich sicher' : p >= .6 ? 'Wahrscheinlich' : p >= .5 ? 'Knapp' : 'Zu unsicher zum Tippen';
       const O = [2, 1, 3, 0].filter(n => !now || n >= gn).map(n => ({ n, o: G.reduce((a, x) => a + (x.h + x.a > n ? x.p : 0), 0) })), o = !now ? O[0] : O.sort((a, b) => a.n - b.n)[0];
-      const row = (q, t, p, g) => `<div><span>${q}<small>${sure(p)}</small></span><b class="${g || p >= .95 ? 'ok' : ''}">${esc(t)}<small>${g ? sp(p) : pc(p)}</small></b></div>`;
-      H += `<section class="tip"><h3>Mein Tipp</h3>${row(live(e) ? 'Endergebnis' : 'Wer gewinnt?', T.w.t, T.w.p)}${row((T.first ? 'Erstes' : 'Nächstes') + ' Tor', T.n.t, T.n.p)}${o ? row('Tore im Spiel', `${o.o >= .5 ? 'Über' : 'Unter'} ${o.n},5`, Math.max(o.o, 1 - o.o)) : ''}${s ? row('Sicherster Tipp', s.t, s.p, 1) : '<div><span>Sicherster Tipp</span><b class="mu">Keiner über 95 %</b></div>'}</section>`;
+      const row = (q, t, p, g) => `<div><span>${q}<small>${word(p)}</small></span><b class="${p >= .95 ? 'ok' : p < .5 ? 'mu' : ''}">${esc(t)}<small>${g ? sp(p) : pc(p)}</small></b></div>`;
+      H += `<section class="top"><h3>Haupttipp</h3>${m ? `<p class="big${m.p >= .95 ? ' ok' : ''}">${esc(m.t)}</p><p class="say" style="margin-bottom:0">${sp(m.p)}. Solche Tipps trafen im Test in 9 von 10 Spielen.</p>` : '<p class="big">Lieber nicht tippen</p><p class="say" style="margin-bottom:0">Hier ist gerade nichts sicher genug.</p>'}</section>`;
+      H += `<section class="tip"><h3>Weitere Tipps</h3>${row(live(e) ? 'Endergebnis' : 'Wer gewinnt?', T.w.t, T.w.p)}${row((T.first ? 'Erstes' : 'Nächstes') + ' Tor', T.n.t, T.n.p)}${o ? row('Tore im Spiel', `${o.o >= .5 ? 'Über' : 'Unter'} ${o.n},5`, Math.max(o.o, 1 - o.o)) : ''}${s && s.t !== m?.t ? row('Sicherster Tipp', s.t, s.p, 1) : ''}</section>`;
     }
     const s0 = r.scores[0], line = (a, b) => `<div><span>${a}</span><b>${esc(b)}</b></div>`;
     if (now) {
@@ -320,7 +323,7 @@
   let verdicts = {}, working = false;
   // kleine Ligen brauchen dafür kein Netz: sofort nach jedem Abruf rechnen
   async function quick() {
-    for (const e of events) if (e.af && live(e)) try { const h = await World.history(e), c = compute(e, h), thin = Math.min(...c.pre.sample) < 6; verdicts[e.id] = thin && c.r[top(c.r)] < .8 ? { none: 1, at: Date.now() } : { ...answer(e, c), safe: safeTip(e, c), tip: tips(e, c), at: Date.now() }; } catch { }
+    for (const e of events) if (e.af && live(e)) try { const h = await World.history(e), c = compute(e, h), thin = Math.min(...c.pre.sample) < 6; verdicts[e.id] = thin && c.r[top(c.r)] < .8 ? { none: 1, at: Date.now() } : { ...answer(e, c), safe: safeTip(e, c), main: safeTip(e, c, .85), tip: tips(e, c), at: Date.now() }; } catch { }
   }
   async function background() {
     if (working || snap) return; working = true;
@@ -333,7 +336,7 @@
         const old = verdicts[e.id]; if (old && !live(e) && Date.now() - (old.at || 0) < 6e5) continue;
         if (!e.af && !e.slug && !hist[e.lid] && !sums[e.id]) sums[e.id] = await get(API + 'all/summary?event=' + e.id);
         const h = await league(e), c = compute(find(e.id) || e, h); if (Math.min(...c.pre.sample) < 6) { verdicts[e.id] = { none: 1, at: Date.now() }; continue; }
-        verdicts[e.id] = { ...answer(e, c), safe: safeTip(e, c), tip: tips(e, c), at: Date.now() }; if (++n % 4 === 0) list(); await wait(30);
+        verdicts[e.id] = { ...answer(e, c), safe: safeTip(e, c), main: safeTip(e, c, .85), tip: tips(e, c), at: Date.now() }; if (++n % 4 === 0) list(); await wait(30);
       } catch { }
     }
     working = false; list();

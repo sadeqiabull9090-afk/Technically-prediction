@@ -3,7 +3,7 @@ import json,sys,re,time,urllib.request
 T=json.load(open(sys.argv[1]));Z={};offen=0
 def hit(q,t,m,sc0):
   h,a=int(m['home_score']),int(m['away_score']);H,A=t_home,t_away
-  if q in('Endergebnis','Wer gewinnt?','Sicherster Tipp'):
+  if q in('Endergebnis','Wer gewinnt?','Sicherster Tipp','Haupttipp'):
     if t=='Unentschieden':return h==a
     if t.startswith('Keiner'):return None
     if 'verliert nicht (1X)' in t:return h>=a
@@ -21,11 +21,19 @@ def hit(q,t,m,sc0):
 def side(n):
   if n in t_home and n not in t_away:return 'home'
   if n in t_away and n not in t_home:return 'away'
-  return 'home' if n==t_home else 'away'
+  import difflib
+  r=lambda a:difflib.SequenceMatcher(None,n.lower(),a.lower()).ratio()+sum(w in a.lower() for w in n.lower().split())
+  return 'home' if r(t_home)>=r(t_away) else 'away'
+def lade(g):
+  o=lambda u:json.load(urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'curl/8.5.0'}),timeout=20))
+  if g['id'].startswith('a'):return o('https://sportscore.com/api/widget/match/?sport=football&id='+g['id'][1:])['match']
+  j=o('https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary?event='+g['id']);c=j['header']['competitions'][0];T={t['homeAway']:t for t in c['competitors']};st=c['status']['type']
+  S={x['team']['id']:k for k,x in T.items()};G=[{'is_goal':True,'side':S.get(k['team']['id'])} for k in j.get('keyEvents',[]) if k.get('scoringPlay')]
+  return{'home':T['home']['team']['displayName'],'away':T['away']['team']['displayName'],'home_score':T['home']['score'],'away_score':T['away']['score'],'status':'finished' if st['completed'] else st['state'],'live_minute':c['status'].get('displayClock'),'incidents':G}
 for g in T:
-  if not g['id'].startswith('a'):print('ESPN-Spiel, von Hand prüfen',g['id']);continue
-  time.sleep(.5);m=json.load(urllib.request.urlopen(urllib.request.Request('https://sportscore.com/api/widget/match/?sport=football&id='+g['id'][1:],headers={'User-Agent':'curl/8.5.0'}),timeout=20))['match']
+  time.sleep(.5);m=lade(g)
   t_home,t_away=m['home'],m['away'];sc=[int(x) for x in re.search(r'(\d+) : (\d+)',g['kopf']).groups()]
+  if g.get('haupt') and 'Lieber nicht' not in g['haupt']:q=g['haupt'].split(' | ');g['tipps'].insert(0,{'frage':'Haupttipp','tipp':q[1],'p':q[2]})
   print(f"\n{t_home} – {t_away} | beim Tipp {sc[0]}:{sc[1]} | jetzt {m['home_score']}:{m['away_score']} {m['status']} {m.get('live_minute') or ''}")
   if m['status']!='finished':offen+=1;continue
   for x in g['tipps']:
