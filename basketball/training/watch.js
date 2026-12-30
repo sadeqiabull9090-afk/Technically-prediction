@@ -1,8 +1,8 @@
 // Beobachter: node training/watch.js <minuten>. Schreibt Tipps der App zu festen Zeitpunkten auf, bevor das Ergebnis feststeht, und prüft sie nach dem Spiel.
-// Ablage: bericht/tipps.json (fortsetzbar). Gleiche Rechnung wie app.js (compute, liveLine, call).
+// Ablage: bericht/tipps.json (fortsetzbar; anderer Ort: 2. Argument). Gleiche Rechnung wie app.js (compute, liveLine, call).
 const fs = require('fs'), path = require('path'), { execFile } = require('child_process'), D = path.join(__dirname, '..') + '/', { Engine } = require(D + 'engine.js'), { Data } = require(D + 'data.js'); Engine.setW(require(D + 'weights.js').Weights);
 const box = { Engine }; new Function('window', fs.readFileSync(D + 'world.js', 'utf8'))(box); const World = box.World; World.use(JSON.parse(fs.readFileSync(D + 'hist/plan.json')));
-const F = D + 'bericht/tipps.json', S = fs.existsSync(F) ? JSON.parse(fs.readFileSync(F)) : { start: Date.now(), n: 0, G: {} }, stop = Date.now() + (+process.argv[2] || 115) * 6e4, wait = ms => new Promise(r => setTimeout(r, ms)), E = {}, H = {};
+const F = process.argv[3] || D + 'bericht/tipps.json', S = fs.existsSync(F) ? JSON.parse(fs.readFileSync(F)) : { start: Date.now(), n: 0, G: {} }, stop = Date.now() + (+process.argv[2] || 115) * 6e4, wait = ms => new Promise(r => setTimeout(r, ms)), E = {}, H = {};
 const get = u => new Promise(r => execFile('curl', ['-s', '--compressed', '-m', '15', u], { maxBuffer: 1e9 }, (e, o) => { S.n++; try { r(JSON.parse(o)); } catch { r(null); } })), save = () => fs.writeFileSync(F, JSON.stringify(S));
 const hist = lg => H[lg] ||= (() => { try { return JSON.parse(fs.readFileSync(D + 'hist/' + lg + '.json')).rows.map(Data.match); } catch { return []; } })();
 for (const g of World.plan().games) if (g[0] > Date.now() - 100 * 6e4 && g[0] < Date.now() + 16 * 36e5) { const e = World.event(g); E[e.id] = e; }
