@@ -1,0 +1,247 @@
+[
+ {
+  "id": "401878730",
+  "at": "2026-12-30T20:19:52.833Z",
+  "liga": "English Premier League",
+  "kopf": "COV | Coventry City | 1 : 2 | 45:00 +04:46 | 5. Minute der Nachspielzeit, angezeigt: 5 | BRE | Brentford",
+  "wappen": [
+   "Coventry City",
+   "Brentford"
+  ],
+  "antwort": "Brentford gewinnt wahrscheinlich",
+  "warn": "",
+  "haupt": "Haupttipp | Brentford verliert nicht (X2) | 93 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Brentford gewinnt",
+    "p": "74 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Brentford",
+    "p": "46 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 3,5",
+    "p": "82 %"
+   }
+  ],
+  "chancen": [
+   "7 %",
+   "20 %",
+   "74 %"
+  ]
+ },
+ {
+  "id": "401879187",
+  "at": "2026-12-30T20:19:53.728Z",
+  "liga": "English Premier League",
+  "kopf": "NEW | Newcastle United | 2 : 0 | Halbzeitpause | NFO | Nottingham Forest",
+  "wappen": [
+   "Newcastle United",
+   "Nottingham Forest"
+  ],
+  "antwort": "Newcastle gewinnt",
+  "warn": "",
+  "haupt": "Haupttipp | Newcastle gewinnt | 91 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Newcastle gewinnt",
+    "p": "92 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Newcastle",
+    "p": "45 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 2,5",
+    "p": "81 %"
+   },
+   {
+    "frage": "Sicherster Tipp",
+    "tipp": "Newcastle verliert nicht (1X)",
+    "p": "98 %"
+   }
+  ],
+  "chancen": [
+   "92 %",
+   "7 %",
+   "2 %"
+  ]
+ },
+ {
+  "id": "401879188",
+  "at": "2026-12-30T20:19:54.620Z",
+  "liga": "English Premier League",
+  "kopf": "MAN | Manchester United | 1 : 0 | Halbzeitpause | SUN | Sunderland",
+  "wappen": [
+   "Manchester United",
+   "Sunderland"
+  ],
+  "antwort": "Man Utd gewinnt wahrscheinlich",
+  "warn": "",
+  "haupt": "Haupttipp | Man Utd verliert nicht (1X) | 96 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Man Utd gewinnt",
+    "p": "81 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Man Utd",
+    "p": "52 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 1,5",
+    "p": "80 %"
+   }
+  ],
+  "chancen": [
+   "81 %",
+   "16 %",
+   "4 %"
+  ]
+ },
+ {
+  "id": "401879191",
+  "at": "2026-12-30T20:19:55.515Z",
+  "liga": "English Premier League",
+  "kopf": "FUL | Fulham | 1 : 2 | Halbzeitpause | ARS | Arsenal",
+  "wappen": [
+   "Fulham",
+   "Arsenal"
+  ],
+  "antwort": "Arsenal gewinnt wahrscheinlich",
+  "warn": "",
+  "haupt": "Haupttipp | Arsenal verliert nicht (X2) | 96 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Arsenal gewinnt",
+    "p": "81 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Arsenal",
+    "p": "51 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 3,5",
+    "p": "79 %"
+   }
+  ],
+  "chancen": [
+   "3 %",
+   "15 %",
+   "81 %"
+  ]
+ },
+ {
+  "id": "401879193",
+  "at": "2026-12-30T20:19:56.408Z",
+  "liga": "English Premier League",
+  "kopf": "CRY | Crystal Palace | 0 : 0 | 45:00 +04:49 | 5. Minute der Nachspielzeit, angezeigt: 7 | BOU | AFC Bournemouth",
+  "wappen": [
+   "Crystal Palace",
+   "AFC Bournemouth"
+  ],
+  "antwort": "Vorteil Bournemouth",
+  "warn": "",
+  "haupt": "Haupttipp | Unter 3,5 Tore | 92 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Bournemouth gewinnt",
+    "p": "41 %"
+   },
+   {
+    "frage": "Erstes Tor",
+    "tipp": "Bournemouth",
+    "p": "48 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 0,5",
+    "p": "80 %"
+   }
+  ],
+  "chancen": [
+   "23 %",
+   "37 %",
+   "41 %"
+  ]
+ },
+ {
+  "id": "ax7lm7phj13j5m2w",
+  "at": "2026-12-30T20:20:07.456Z",
+  "liga": "Algerian Ligue Professionnelle 1",
+  "kopf": "CR | CR Belouizdad | 0 : 1 | 61:25 | CS | CS Constantine",
+  "wappen": [
+   "CR Belouizdad",
+   "CS Constantine"
+  ],
+  "antwort": "Führung nicht sicher",
+  "warn": "",
+  "haupt": "Haupttipp | Unter 3,5 Tore | 89 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "CS Constantine gewinnt",
+    "p": "48 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "CR Belouizdad",
+    "p": "55 %"
+   },
+   {
+    "frage": "Tore im Spiel",
+    "tipp": "Über 1,5",
+    "p": "70 %"
+   }
+  ],
+  "chancen": [
+   "18 %",
+   "34 %",
+   "48 %"
+  ]
+ },
+ {
+  "id": "a4wyrn4h61wxoq86",
+  "at": "2026-12-30T20:20:08.953Z",
+  "liga": "Israel Premier League",
+  "kopf": "MAC | Maccabi Tel Aviv | 3 : 1 | 88:27 | HAP | Hapoel Beer Sheva",
+  "wappen": [
+   "Maccabi Tel Aviv",
+   "Hapoel Beer Sheva"
+  ],
+  "antwort": "Maccabi Tel Aviv gewinnt",
+  "warn": "",
+  "haupt": "Haupttipp | Maccabi Tel Aviv gewinnt | > 99 %. Solche Tipps trafen im Test in 9 von 10 Spielen.",
+  "tipps": [
+   {
+    "frage": "Endergebnis",
+    "tipp": "Maccabi Tel Aviv gewinnt",
+    "p": ">99 %"
+   },
+   {
+    "frage": "Nächstes Tor",
+    "tipp": "Keins mehr",
+    "p": "78 %"
+   }
+  ],
+  "chancen": [
+   ">99 %",
+   "<1 %",
+   "<1 %"
+  ]
+ }
+]
