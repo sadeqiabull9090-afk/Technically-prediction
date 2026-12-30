@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<title>Tor Radar</title>
+<meta name="claude:search" content="Fußball-Prognose-App. Zeigt Live-Spiele und Spiele von heute und morgen; ein Tipp auf ein Spiel öffnet Siegchancen, Torchance, mögliche Torschützen, wahrscheinliche Endstände und die Einschätzung von 10 Rechensystemen. Mit Vereinswappen, laufender Spieluhr, Live-Analyse per Knopf und Testspiel im Zeitraffer. Dunkles, goldenes Design. Football match predictor, live scores.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f0c09"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Tor Radar">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<style>
+:root{--bg:#0f0c09;--card:#1e1610;--in:#120d09;--line:#4a3a28;--ink:#f7f1e8;--mut:#b3a593;--gold:#e8b45a;--red:#ff625a;--green:#5fd38a;--blue:#7fb2ff}
+*{box-sizing:border-box;min-width:0}html,body{margin:0}
+body{color-scheme:dark;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,"SF Pro Text",Inter,Roboto,"Segoe UI",sans-serif;overflow-x:clip}
+main{max-width:640px;margin:auto;padding:max(14px,env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+header{display:flex;align-items:center;gap:12px;min-height:48px}h1{font-size:24px;margin:0;flex:1}h2{font-size:18px;margin:26px 0 10px}
+.pill{border:1px solid var(--line);border-radius:99px;padding:5px 12px;font-size:14px;color:var(--gold);white-space:nowrap}
+.dot::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:7px}
+.round{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:20px;flex:none}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--card);border-radius:14px;padding:5px;margin:10px 0}
+nav button{min-height:44px;border:0;border-radius:10px;background:none;color:var(--mut)}nav [aria-pressed=true]{background:var(--gold);color:#1b1208;font-weight:650}
+input,select{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--in);padding:0 14px}
+.note{color:var(--mut);font-size:14px;margin:10px 0}.warn{border:1px solid var(--gold);border-radius:12px;padding:10px 14px;font-size:14px;margin:10px 0}
+.lg{font-size:15px;font-weight:600;color:var(--mut);margin:20px 0 8px}
+.list{background:var(--card);border-radius:16px;overflow:hidden}
+.m{display:grid;grid-template-columns:58px 1fr auto 14px;gap:10px;align-items:center;width:100%;padding:11px 14px;border:0;background:none;text-align:left}
+.m+.m{border-top:1px solid #33271b}.m:active{background:#2b2017}.m time{font-size:14px;color:var(--mut)}.m .lv{color:var(--green);font-weight:650}.m b{font-size:17px;line-height:1.55;text-align:right;font-variant-numeric:tabular-nums}
+.m span span{display:flex;align-items:center;gap:8px;line-height:1.65}.m i{color:var(--line);font-style:normal}
+.c{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;border:1px solid #ffffff55}
+.sc{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;text-align:center;margin:12px 0 16px}
+.crest{width:58px;height:58px;border-radius:50% 50% 46% 46%;display:grid;place-items:center;margin:0 auto 6px;font-weight:700;font-size:15px;border:3px solid #ffffff40}
+.sc>div>strong{font-size:15px;font-weight:600;line-height:1.25;display:block}.sc big{font-size:42px;font-weight:700;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}.sc small{display:block;font-size:14px;color:var(--mut);margin-top:6px}
+.sig{border:1px solid var(--gold);background:linear-gradient(120deg,#3a2412,#1e1610 65%);border-radius:20px;padding:18px}
+.sig p{margin:0;color:var(--mut);font-size:15px}.sig .big{font-size:clamp(27px,8vw,40px);font-weight:750;line-height:1.1;margin:4px 0 8px;color:var(--gold);overflow-wrap:break-word}
+.tri{display:flex;gap:3px;height:14px;border-radius:8px;overflow:hidden;margin:14px 0 6px}.tri i{min-width:2px}.H{background:var(--gold)}.D{background:#8b7d6d}.A{background:var(--blue)}
+.tl{display:flex;justify-content:space-between;gap:8px;font-size:14px}.tl b{display:block;font-size:19px}.tl span:nth-child(2){text-align:center}.tl span:nth-child(3){text-align:right}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.g>div{background:var(--card);border-radius:14px;padding:13px 14px}.g span{display:block;font-size:14px;color:var(--mut)}.g b{font-size:23px;font-variant-numeric:tabular-nums}
+.box{background:var(--card);border-radius:16px;padding:6px 14px}.r{display:grid;grid-template-columns:1fr 90px 52px;gap:12px;align-items:center;padding:9px 0}.r+.r{border-top:1px solid #33271b}.r small{display:block;color:var(--mut);font-size:13px}.r>b{text-align:right;font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:5px;background:#3a2d20;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold)}
+.r .tri{margin:0;height:9px}.s{grid-template-columns:1fr 70px 40px 74px}.s>b{font-size:14px;font-weight:600}.v{grid-template-columns:1fr 54px 92px}
+.ok{color:var(--green)}.no{color:var(--red)}.q{display:grid;grid-template-columns:1.6fr 1fr;gap:10px;padding:8px 0}
+@media(max-width:380px){.s{grid-template-columns:1fr 44px 34px 70px}.r{gap:8px}}
+.lo{position:relative;display:inline-grid;place-items:center;width:26px;height:26px;flex:none;font-size:9px;font-weight:700;border-radius:50%}.lo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.lo.has{background:none!important;color:transparent!important}
+.lo.xl{width:68px;height:68px;font-size:16px;margin:0 auto 6px}.lo.has.dk::before{content:"";position:absolute;inset:0;border-radius:50%;background:#ffffffd9}
+.clock{font-size:21px;font-weight:650;color:var(--green);font-variant-numeric:tabular-nums;margin-top:8px;white-space:nowrap}
+.go{width:100%;min-height:56px;border:0;border-radius:16px;background:var(--gold);color:#1b1208;font-weight:700;font-size:18px;margin:0 0 12px}.go:disabled{opacity:.65}
+.steps{margin:0 0 12px}.steps .r{grid-template-columns:1fr auto;padding:7px 0}
+.say p{margin:8px 0;color:var(--ink);font-size:16px}.up{color:var(--green)}.dn{color:var(--red)}
+#toast{position:fixed;z-index:9;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:608px;margin:auto;background:var(--green);color:#06210f;border-radius:16px;padding:14px 18px;font-size:18px;font-weight:700;box-shadow:0 8px 30px #000a}
+.cmp{display:grid;grid-template-columns:56px 1fr 56px;gap:6px;text-align:center;padding:7px 0;font-variant-numeric:tabular-nums}.cmp+.cmp{border-top:1px solid #33271b}.cmp span{color:var(--mut)}
+.tot{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;align-items:end;height:130px;padding:10px 0}.tot div{display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:14px}.tot i{display:block;background:var(--gold);border-radius:5px 5px 0 0;margin:3px 0}.tot small{color:var(--mut);font-size:13px}
+</style></head><body>
+<div id="toast" role="status" hidden></div>
+<main id="home">
+<header><h1>Tor Radar</h1><span class="pill" id="count">Lädt …</span><button class="round" id="reload" aria-label="Neu laden">↻</button></header>
+<div id="stale" class="warn" hidden></div>
+<nav><button id="t-live">Live</button><button id="t-today">Heute</button><button id="t-tom">Morgen</button></nav>
+<input id="search" type="search" placeholder="Team oder Liga suchen" aria-label="Team oder Liga suchen">
+<div id="games"><p class="note">Spiele werden geladen …</p></div>
+<p class="note">Ab 18. Prognosen sind Wahrscheinlichkeiten, keine Garantie. Hilfe bei Spielsucht: 0800 1 372 700 (kostenlos, BZgA).</p>
+</main>
+<main id="match" hidden>
+<header><button class="round" id="back" aria-label="Zurück">←</button><h1 id="lname" style="font-size:17px"></h1><span class="pill" id="mstate"></span></header>
+<div id="body"></div>
+</main>
+<script src="engine.js"></script><script src="data.js"></script><script src="app.js"></script>
+</body></html>
