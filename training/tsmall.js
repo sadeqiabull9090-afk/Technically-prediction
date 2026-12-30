@@ -2,7 +2,7 @@ const fs=require('fs'),R='/home/user/technically-prediction/',{Systems:Y}=requir
 // Merkmale ohne Schussdaten
 const U1=['Tore bereinigt Angriff','Tore bereinigt Gegner-Abwehr','Tore bereinigt kurz Angriff','Tore bereinigt kurz Gegner-Abwehr','Saisontore Angriff','Saisontore Gegner-Abwehr','Heim/Auswärts-Tore Angriff','Heim/Auswärts-Tore Gegner-Abwehr','Elo','Tordifferenz-Wertung','Punkteschnitt','Neuling','Gegner Neuling'];let U2;
 for(const f of fs.readdirSync(R+'ligen')){if(f==='plan.json')continue;const j=JSON.parse(fs.readFileSync(R+'ligen/'+f)),M=j.m.map(([t,a,b,x,y])=>({t:t*6e4,h:j.t[a],a:j.t[b],hg:x,ag:y}));if(M.length<50)continue;
- for(const m of M.slice(30)){const c=Y.context(M,m.h,m.a,m.t);if(c.M.length<30||c.G[m.h].length<4||c.G[m.a].length<4)continue;const F=[0,1].map(i=>{const a=i?m.a:m.h,b=i?m.h:m.a;return[Y.s1(c,a,b,!i),Y.s2(c,a,b,!i)]});rows.push({l:f,t:m.t,y:[m.hg,m.ag],F,b:[c.H,c.A]})}}
+ for(const m of M.slice(30)){const c=Y.context(M,m.h,m.a,m.t);if(c.M.length<30||c.G[m.h].length<4||c.G[m.a].length<4)continue;const F=[0,1].map(i=>{const a=i?m.a:m.h,b=i?m.h:m.a;return[Y.s1(c,a,b,!i),Y.s2(c,a,b,!i)]});rows.push({l:f,h:m.h,a:m.a,t:m.t,y:[m.hg,m.ag],F,b:[c.H,c.A]})}}
 U2=Object.keys(rows[0].F[0][1]).filter(k=>rows.some(r=>r.F[0][1][k]!==rows[0].F[0][1][k]));rows.sort((a,b)=>a.t-b.t);
 const n=rows.length,cut=rows[Math.floor(n*.6)].t,A=rows.filter(r=>r.t<cut),B=rows.filter(r=>r.t>=cut);console.log('Spiele',n,'Ligen',new Set(rows.map(r=>r.l)).size,'lernen',A.length,'prüfen',B.length,Date.now()-t0,'ms');
 function solve(M,b){const n=b.length;M=M.map((r,i)=>[...r,b[i]]);for(let i=0;i<n;i++){let p=i;for(let j=i;j<n;j++)if(Math.abs(M[j][i])>Math.abs(M[p][i]))p=j;[M[i],M[p]]=[M[p],M[i]];for(let j=0;j<n;j++)if(j!==i){const f=M[j][i]/M[i][i];if(f)for(let k=i;k<=n;k++)M[j][k]-=f*M[i][k]}}return M.map((r,i)=>r[n]/r[i])}
@@ -15,4 +15,14 @@ const mid=A[Math.floor(A.length*.65)].t,A1=A.filter(r=>r.t<mid),A2=A.filter(r=>r
 console.log('gewählt',best);const M=[learn(A,0,U1,best.l2),learn(A,1,U2,best.l2)];
 const old=r=>[0,1].map(i=>Math.exp(Math.log(r.b[i])+.81*Y.score(r.F[i][0],Model.sys[0])+.19*Y.score(r.F[i][1],Model.sys[1])));
 console.log('Liga-Schnitt     ',st(B,r=>r.b).txt);console.log('großes Modell    ',st(B,old).txt);console.log('Modell kleine Lg.',st(B,r=>lam(r,M,best.a)).txt);
-const Z=[learn(rows,0,U1,best.l2),learn(rows,1,U2,best.l2)];let t=fs.readFileSync(R+'model.js','utf8').split('\n').filter(l=>!l.includes('.Model.small')).join('\n').trimEnd();fs.writeFileSync(R+'model.js',t+"\n(typeof module !== 'undefined' ? module.exports : window).Model.small = "+JSON.stringify({sys:Z,a:best.a})+";\n");
+
+const K1=[...U1];const D=__dirname+'/e2/',big=[];for(const l of['eng.1','ger.1','esp.1','ita.1','fra.1']){const j=JSON.parse(fs.readFileSync(D+'f_'+l+'.json'));for(const x of j.out)if(x.t<cut)big.push({t:x.t,y:x.y,b:[x.H,x.A],F:[0,1].map(i=>[0,1].map(k=>Object.fromEntries(j.K[k].map((n,q)=>[n,x.f[i][k][q]]))))})}
+const KA=[...U1,...U2];const flat=Q=>Q.map(r=>({...r,F:[0,1].map(i=>[{...r.F[i][0],...r.F[i][1]},{}])}));
+const nn=(r,M,g=1)=>[0,1].map(i=>Math.exp(Math.log(r.b[i])+g*(Y.score(r.F[i][0],M)-M.b)+M.b));
+const f1=flat(A1),f2=flat(A2),fA=flat(A),fB=flat(B),fb=flat(big);console.log('große Spiele',big.length,'neu verlorene Merkmale',KA.filter(k=>!(k in fb[0].F[0][0])));
+let bb;const keep={};for(const[nm,K]of[['U1',U1],['alle',KA]])for(const wt of[0,1])for(const l2 of[600,2000,5000,12000]){const Q=wt?[...f1,...fb]:f1,M=learn(Q,0,K,l2);for(const g of[1,1.15,1.3,1.5]){const L=st(f2,r=>nn(r,M,g)).LL;if(!bb||L<bb.L)bb={L,nm,wt,l2,g}}}
+console.log('gewählt',bb);const KK=bb.nm==='U1'?U1:KA,MM=learn(bb.wt?[...fA,...fb]:fA,0,KK,bb.l2);console.log('NEU              ',st(fB,r=>nn(r,MM,bb.g)).txt);console.log('nur lernen klein  ',st(fB,r=>nn(r,learn.c||=learn(fA,0,KA,bb.l2),1)).txt);
+
+fs.writeFileSync('/tmp/claude-0/s/747392979036/scratchpad/small_te2.json',JSON.stringify(B.map((r,i)=>({l:r.l,h:r.h,a:r.a,t:r.t,y:r.y,P:nn(fB[i],MM,bb.g)}))));
+const ZA=learn([...flat(rows),...fb],0,KK,bb.l2),Z=[learn(rows,0,U1,best.l2),learn(rows,1,U2,best.l2)];
+let tx=fs.readFileSync(R+'model.js','utf8').split('\n').filter(l=>!l.includes('.Model.small')).join('\n').trimEnd();fs.writeFileSync(R+'model.js',tx+"\n(typeof module !== 'undefined' ? module.exports : window).Model.small = "+JSON.stringify({sys:Z,a:best.a,all:ZA,g:bb.g})+";\n");

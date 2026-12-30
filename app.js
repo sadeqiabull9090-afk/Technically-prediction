@@ -94,18 +94,20 @@
     $('stale').hidden = !failed;
     if (failed) $('stale').textContent = snap ? 'Vorschau mit gespeicherten Daten vom ' + new Date(snap.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) + ' Uhr. Echte Live-Spiele laufen nur in der App auf einer eigenen Adresse. Probiere hier unten das Testspiel aus.'
       : 'Keine Verbindung zu den Spieldaten. ' + (events.length ? 'Du siehst den letzten Stand.' : 'Prüfe dein Internet und tippe auf ↻.');
-    for (const [k, id] of [['live', 't-live'], ['today', 't-today'], ['tom', 't-tom']]) $(id).setAttribute('aria-pressed', tab === k);
+    for (const [k, id] of [['live', 't-live'], ['today', 't-today'], ['tom', 't-tom'], ['safe', 't-safe']]) $(id).setAttribute('aria-pressed', tab === k);
     const D = snap ? new Date(snap.at) : day(); if (tab === 'tom') D.setDate(D.getDate() + 1);
     const q = $('search').value.trim().toLowerCase();
-    const L = events.filter(e => (tab === 'live' ? live(e) : ymd(new Date(e.t)) === ymd(D) || (tab === 'today' && live(e))) && (!q || (e.home.name + ' ' + e.away.name + ' ' + e.league).toLowerCase().includes(q)));
+    const sure = e => { const v = verdicts[e.id]; return !e.done && !off(e) && v?.safe && (!live(e) || Date.now() - v.at < 3e5) ? v.safe : null; };
+    const L = events.filter(e => (tab === 'safe' ? sure(e) : tab === 'live' ? live(e) : ymd(new Date(e.t)) === ymd(D) || (tab === 'today' && live(e))) && (!q || (e.home.name + ' ' + e.away.name + ' ' + e.league).toLowerCase().includes(q)));
     const G = {}; for (const e of L) (G[e.lid] ||= []).push(e);
     const rank = g => { const i = TOP.findIndex(x => x.test(g[0].league)); return i >= 0 ? i : /friendly/i.test(g[0].league) ? 99 : 50; };
-    const pick = e => { const v = verdicts[e.id]; return !v || v.none || e.done ? '' : `<em class="${v.p >= .98 && !e.af ? 'sure' : ''}">${esc(v.title)}${v.p >= .98 && !e.af ? ', fast sicher' : ''}</em>`; };
+    const pick = e => { const v = verdicts[e.id]; if (tab === 'safe') { const s = sure(e); return `<em class="sure">${ymd(new Date(e.t)) > ymd(day()) ? 'Morgen: ' : ''}${esc(s.t)}, ${sp(s.p)}</em>`; } return !v || v.none || e.done ? '' : `<em class="${v.p >= .98 && !e.af ? 'sure' : ''}">${esc(v.title)}${v.p >= .98 && !e.af ? ', fast sicher' : ''}</em>`; };
     const row = e => `<button class="m" data-id="${esc(e.id)}"><time class="${live(e) ? 'lv' : ''}" data-clock="${esc(e.id)}">${esc(clock(e))}</time><span><span>${crest(e.home)}${esc(e.home.name)}</span><span>${crest(e.away)}${esc(e.away.name)}</span></span><b>${e.state === 'pre' || off(e) ? '' : e.home.score + '<br>' + e.away.score}</b>${pick(e)}</button>`;
-    const html = (Object.values(G).sort((a, b) => rank(a) - rank(b) || a[0].league.localeCompare(b[0].league)).map(g => `<div class="lg">${esc(g[0].league)}</div><div class="list">${g.sort((a, b) => live(b) - live(a) || a.t - b.t).map(row).join('')}</div>`).join('')
-      || `<p class="empty">${q ? 'Nichts gefunden.' : tab === 'live' ? 'Gerade läuft kein Spiel. Unter „Heute“ siehst du, was noch kommt.' : 'Keine Spiele gefunden.'}</p>`);
+    const intro = tab === 'safe' && !snap ? `<p class="note">Nur Tipps, die mindestens 95 % erreichen. Im Test mit neuen Spielen trafen davon etwa 96 von 100. Die Quoten sind dafür sehr niedrig, und etwa jeder 25. Tipp geht trotzdem schief.</p>` : '';
+    const html = intro + (Object.values(G).sort((a, b) => rank(a) - rank(b) || a[0].league.localeCompare(b[0].league)).map(g => `<div class="lg">${esc(g[0].league)}</div><div class="list">${g.sort((a, b) => live(b) - live(a) || a.t - b.t).map(row).join('')}</div>`).join('')
+      || `<p class="empty">${q ? 'Nichts gefunden.' : tab === 'safe' ? (working ? 'Die Spiele werden gerade ausgewertet …' : 'Gerade erreicht kein Spiel 95 %.') : tab === 'live' ? 'Gerade läuft kein Spiel. Unter „Heute“ siehst du, was noch kommt.' : 'Keine Spiele gefunden.'}</p>`);
     const dm = '<div class="lg">Testspiel im Zeitraffer</div><div class="list"><button class="m" data-id="1"><time>Test</time><span><span>Hull – Leeds vom 29.12.</span></span><b></b></button></div>';
-    const out = snap ? dm + html : html + dm;
+    const out = snap ? dm + html : tab === 'safe' ? html : html + dm;
     if (list.h !== out.replace(/data-clock[^<]*</g, '')) { list.h = out.replace(/data-clock[^<]*</g, ''); $('games').innerHTML = out; }
   }
   const EMPTY = { matches: [], goals: [], names: {} };
@@ -157,7 +159,7 @@
       const x = c && c.n === h.matches.length ? c.ctx : Systems.context(h.matches, e.home.id, e.away.id, e.t), p = Systems.predict(Model, x, D, X, market(e.odds));
       if (e.af) { // kleine Liga: eigene Gewichte, gelernt aus den Ergebnissen kleiner Ligen
         const Q = Model.small, B = [x.H, x.A], z = [0, 1].map(k => [0, 1].map(i => Math.log(B[i]) + Systems.score(p.F[i][k], Q.sys[k])));
-        [p.lh, p.la] = [0, 1].map(i => Math.exp(Q.a * z[0][i] + (1 - Q.a) * z[1][i])); p.sys = [z[0].map(Math.exp), z[1].map(Math.exp), null, null]; p.count = Object.keys(Q.sys[0].w).length * 2 + Object.keys(Q.sys[1].w).length * 2;
+        [p.lh, p.la] = [0, 1].map(i => Math.exp(Math.log(B[i]) + Q.all.b + Q.g * (Systems.score({ ...p.F[i][0], ...p.F[i][1] }, Q.all) - Q.all.b))); p.sys = [z[0].map(Math.exp), z[1].map(Math.exp), null, null]; p.count = Object.keys(Q.sys[0].w).length * 2 + Object.keys(Q.sys[1].w).length * 2;
       }
       c = cache[e.id] = { ck, n: h.matches.length, odds: e.odds, ctx: x, xi: X, pre: { ...p, ...Engine.summary(Engine.grid(p.lh, p.la, 0, 0, -0.06)), sample: [x.G[e.home.id].length, x.G[e.away.id].length] } };
     }
@@ -191,6 +193,13 @@
 
   // Sicherheit in Worten. "Fast sicher" ab 98 %: im Test traf das in 183 von 184 Spielen zu
   const level = p => p >= .98 ? ['Fast sicher', 5] : p >= .85 ? ['Sehr hoch', 4] : p >= .7 ? ['Hoch', 3] : p >= .5 ? ['Mittel', 2] : ['Offen', 1];
+  // Tipp mit mindestens 95 % Wahrscheinlichkeit, sonst null
+  function safeTip(e, c) {
+    if (e.done || Math.min(...c.pre.sample) < 6 || (live(e) && !c.now)) return null;
+    const s = Sim.safe(c.G, c.now ? [e.home.score, e.away.score] : [0, 0])[0]; if (!s) return null; const h = e.home.short, a = e.away.short, f = n => n + ',5 Tore';
+    return { p: s.p, g: s.g, at: Date.now(), t: { home: h + ' gewinnt', away: a + ' gewinnt', nota: h + ' verliert nicht (1X)', noth: a + ' verliert nicht (X2)', hs: h + ' trifft', as: a + ' trifft', over: 'Über ' + f(s.x), under: 'Unter ' + f(s.x) }[s.k] };
+  }
+  const sp = p => p >= .995 ? '> 99 %' : Math.floor(p * 100) + ' %';
   function answer(e, c) {
     if (!c.now) {
       const k = top(c.r), p = c.r[k], x = c.r.home - c.r.away, v = e[x > 0 ? 'home' : 'away'].short;
@@ -262,6 +271,7 @@
       <div class="lv"><div><small>Sicherheit</small><b>${thin && dots > 2 ? 'Mittel' : lv}</b></div><span class="dots" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= (thin ? Math.min(dots, 2) : dots) ? 'on' : ''}"></i>`).join('')}</span></div>
       <div class="tri" role="img" aria-label="Chancen">${['home', 'draw', 'away'].map(k => `<i class="${k}" style="flex-grow:${Math.max(.02, r[k])}"></i>`).join('')}</div><div class="trl">${[['home', e.home.short], ['draw', 'Remis'], ['away', e.away.short]].map(([k, t]) => `<span><b>${pc(r[k])}</b>${esc(t)}</span>`).join('')}</div>
       ${e.done ? `<p class="${real === A.k ? 'ok' : 'no'}">${real === A.k ? 'Richtig vorhergesagt' : 'Falsch vorhergesagt'}</p>` : ''}</section>`;
+    if (!e.done) { const s = safeTip(e, c); H += `<section><h3>Sicherer Tipp ab 95 %</h3>${s ? `<p class="big ok">${esc(s.t)}, ${sp(s.p)}</p>` : '<p class="say" style="margin:0">Bei diesem Spiel erreicht gerade kein Tipp 95 %.</p>'}</section>`; }
     const s0 = r.scores[0], nx = now ? now.nextHome - now.nextAway : pre.lh - pre.la, line = (a, b) => `<div><span>${a}</span><b>${esc(b)}</b></div>`;
     // sicherster einzelner Tipp, ohne den Sieger zu wiederholen
     const safe = Engine.safest(G, e.home.short, e.away.short, now ? e.home.score : 0, now ? e.away.score : 0).find(x => x.t !== A.title);
@@ -296,12 +306,12 @@
   let verdicts = {}, working = false;
   // kleine Ligen brauchen dafür kein Netz: sofort nach jedem Abruf rechnen
   async function quick() {
-    for (const e of events) if (e.af && live(e)) try { const h = await World.history(e), c = compute(e, h), thin = Math.min(...c.pre.sample) < 6; verdicts[e.id] = thin && c.r[top(c.r)] < .8 ? { none: 1, at: Date.now() } : { ...answer(e, c), at: Date.now() }; } catch { }
+    for (const e of events) if (e.af && live(e)) try { const h = await World.history(e), c = compute(e, h), thin = Math.min(...c.pre.sample) < 6; verdicts[e.id] = thin && c.r[top(c.r)] < .8 ? { none: 1, at: Date.now() } : { ...answer(e, c), safe: safeTip(e, c), at: Date.now() }; } catch { }
   }
   async function background() {
     if (working || snap) return; working = true;
-    const D = ymd(day()), rank = e => { const i = TOP.findIndex(x => x.test(e.league)); return i < 0 ? 60 : i; };
-    const L = events.filter(e => !off(e) && !/friendly/i.test(e.league) && (live(e) || (ymd(new Date(e.t)) === D && !e.done))).sort((a, b) => live(b) - live(a) || rank(a) - rank(b) || a.t - b.t).slice(0, 200);
+    const D = ymd(day()), dt = day(); dt.setDate(dt.getDate() + 1); const D2 = ymd(dt), rank = e => { const i = TOP.findIndex(x => x.test(e.league)); return i < 0 ? 60 : i; };
+    const L = events.filter(e => !off(e) && !/friendly/i.test(e.league) && (live(e) || ([D, D2].includes(ymd(new Date(e.t))) && !e.done))).sort((a, b) => live(b) - live(a) || rank(a) - rank(b) || a.t - b.t).slice(0, 200);
     let n = 0;
     for (const e of L) {
       if (document.hidden) break;
@@ -309,7 +319,7 @@
         const old = verdicts[e.id]; if (old && !live(e) && Date.now() - (old.at || 0) < 6e5) continue;
         if (!e.af && !e.slug && !hist[e.lid] && !sums[e.id]) sums[e.id] = await get(API + 'all/summary?event=' + e.id);
         const h = await league(e), c = compute(find(e.id) || e, h); if (Math.min(...c.pre.sample) < 6) { verdicts[e.id] = { none: 1, at: Date.now() }; continue; }
-        verdicts[e.id] = { ...answer(e, c), at: Date.now() }; if (++n % 4 === 0) list(); await wait(30);
+        verdicts[e.id] = { ...answer(e, c), safe: safeTip(e, c), at: Date.now() }; if (++n % 4 === 0) list(); await wait(30);
       } catch { }
     }
     working = false; list();
@@ -346,7 +356,7 @@
   $('back').onclick = () => { location.hash = ''; };
   $('reload').onclick = () => { $('count').textContent = 'Lädt …'; load(true); world(true); };
   $('search').oninput = list;
-  for (const [k, id] of [['live', 't-live'], ['today', 't-today'], ['tom', 't-tom']]) $(id).onclick = () => { tab = k; list(); };
+  for (const [k, id] of [['live', 't-live'], ['today', 't-today'], ['tom', 't-tom'], ['safe', 't-safe']]) $(id).onclick = () => { tab = k; list(); };
   addEventListener('hashchange', route);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !snap) load(); });
   // alle 10 Sekunden, wenn ein Spiel läuft oder gleich beginnt, sonst jede Minute
