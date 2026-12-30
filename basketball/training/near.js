@@ -1,0 +1,5 @@
+// Bester Tipp unter den 7 Linien rund um die Mitte (wie bei Tipico): wie oft richtig?
+const {Engine,Data,load,pbp}=require('./lib2.js');Engine.setW(require('../weights.js').Weights);const [lg,lo,k,n]=process.argv.slice(2);const all=load(lg),B=Object.fromEntries(all.map(m=>[m.id,m])),L=Engine.LG[lg],full=L.per*L.len,num=v=>{const x=parseFloat(String(v??'').replace(/^[ou]/,''));return isFinite(x)?x:null},R={};let i=0;
+for(const g of pbp(lg,lo)){if(i++%n!=k)continue;const m=B[g.id];if(!m||!m.q||g.pl.length<150)continue;const o=g.o,od=o?{total:o.ou,ov:o.ov,un:o.un,line:o.sp,open:num(o.op)}:null,M=all.filter(x=>x.t>m.t-421*864e5&&x.t<m.t),p=Engine.predict(M,m.h,m.a,m.t,lg,{neutral:m.n,odds:od}),F=m.hg+m.ag;
+for(const f of[.75,.5,.4,.25,.17,.1,.0625,.04,.02,.0104]){const left=f*full,c=Data.flow(g.pl,L,left);if(!c)continue;const r=Engine.live(p,{left,h:c.h,a:c.a,c,inq:left%L.len}),mid=Math.floor(r.m)+.5;let b=null;for(let d=-3;d<=3;d++){const x=mid+d;if(x<r.T)continue;const q=Engine.over(r,x);for(const[s,y]of[[1,q],[0,1-q]])if(y<.9999&&(!b||y>b.p))b={x,s,p:y};}const z=R[f]||=[0,0,0];z[0]++;z[1]+=b.p;z[2]+=(F>b.x)===!!b.s;}}
+console.log(JSON.stringify(R));
