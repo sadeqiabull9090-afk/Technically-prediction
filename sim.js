@@ -58,8 +58,8 @@
   }
   // Sicherer Tipp: nur wenn die Rechnung mindestens 95 % ergibt. Aussagen zum Sieger zuerst, dann Tore; darin die gewagteste.
   const SAFE = .95;
-  function safe(G, sc = [0, 0]) {
-    const n = sc[0] + sc[1], L = [], add = (g, k, f, x) => { let p = 0; for (const c of G) if (f(c.h, c.a)) p += c.p; if (p >= SAFE) L.push({ g, k, x, p: Math.min(1, p) }); };
+  function safe(G, sc = [0, 0], min = SAFE) { // min = .85: Haupttipp
+    const n = sc[0] + sc[1], L = [], add = (g, k, f, x) => { let p = 0; for (const c of G) if (f(c.h, c.a)) p += c.p; if (p >= min) L.push({ g, k, x, p: Math.min(1, p) }); };
     add(0, 'home', (h, a) => h > a); add(0, 'away', (h, a) => h < a); add(1, 'nota', (h, a) => h >= a); add(1, 'noth', (h, a) => h <= a);
     if (!sc[0]) add(2, 'hs', h => h > 0); if (!sc[1]) add(2, 'as', (h, a) => a > 0);
     for (let l = n; l <= 3; l++) { const g = l === 0 ? 4 : 3; // nur Linien, die es beim Wettanbieter gibt: 0,5 bis 3,5
