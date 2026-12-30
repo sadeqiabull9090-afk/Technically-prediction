@@ -6,6 +6,7 @@
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), DAY = 864e5, BIG = ['Tempo', 'Treffer', 'Teams', 'Spielverlauf', 'Markt'];
   // per = Abschnitte, len = Minuten, H = Heimvorteil, A = Punkte je Team (Startwert)
   const LG = {
+    fiba: { per: 4, len: 10, H: 2.4, A: 80 }, fiba12: { per: 4, len: 12, H: 2.4, A: 100 }, // Spiele nur aus dem Screenshot
     nba: { per: 4, len: 12, H: 2.4, A: 114 }, wnba: { per: 4, len: 10, H: 2.4, A: 83 }, 'nba-development': { per: 4, len: 12, H: 2, A: 115 }, nbl: { per: 4, len: 10, H: 2, A: 92 },
     'mens-college-basketball': { per: 2, len: 20, H: 3.3, A: 73 }, 'womens-college-basketball': { per: 4, len: 10, H: 3, A: 65 }
   };
@@ -92,7 +93,7 @@
     let own = T + mu, m = own; const B = s.line; if (B && !s.ot && f > 0) m = (s.lw ?? .3) * (B - q * otp) + (1 - (s.lw ?? .3)) * own; // lw = Gewicht nach Alter der Live-Linie
     m = Math.max(m, T); const base = T + W.b * f * pre.t + sh, xo = q * otp, C = PW()[grp(pre.lg)]?.live?.big, st = x => Math.max(T, x + xo);
     const subs = pre.subs.map(x => x.off ? x : { g: x.g, name: x.name, t: s.ot ? st(own) : st(T + x.t * f), pre: 1 }).concat(X ? LIVE.map(([g, name], i) => ({ g, name, t: st(base + X[i] * W.u[i]), x: X[i] })) : [], [B ? { g: 4, name: 'Live-Linie', t: Math.max(T, B) } : { g: 4, name: 'Live-Linie', off: true }]);
-    const big = BIG.map((name, g) => ({ name, t: s.ot ? st(own) : g === 2 ? st(T + f * pre.big[2].t) : g === 4 ? (B ? Math.max(T, B) : pre.line ? st(T + f * pre.line) : null) : C?.[g] ? st(base + X.reduce((p, x, i) => p + x * (C[g][i] || 0), 0)) : st(base) })).map(x => x.t == null ? { name: x.name, off: true } : x);
+    const big = BIG.map((name, g) => ({ name, t: s.ot ? st(own) : g === 2 ? (pre.big[2].off ? null : st(T + f * pre.big[2].t)) : g === 4 ? (B ? Math.max(T, B) : pre.line ? st(T + f * pre.line) : null) : C?.[g] ? st(base + X.reduce((p, x, i) => p + x * (C[g][i] || 0), 0)) : st(base) })).map(x => x.t == null ? { name: x.name, off: true } : x);
     return { T, f, q, otp, m, sd, d, mean: m + xo, own: own + xo, big, subs };
   }
   // Streuung der restlichen Punkte: gemessen je Restzeit, getrennt nach knappem und klarem Spielstand
