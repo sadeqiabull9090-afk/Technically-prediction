@@ -27,7 +27,7 @@
     if (e.demo) return e.minute * 60;
     const now = Date.now(), key = e.period + '|' + e.clock, a = anchors[e.id], start = (e.period === 2 ? 45 : 0) * 60;
     if (!a || a.key !== key) anchors[e.id] = { key, at: now, s: e.minute * 60 };
-    const b = anchors[e.id]; let s = b.s + Math.min(100, (now - b.at) / 1000);
+    const b = anchors[e.id]; let s = b.s + Math.min(e.af ? 420 : 100, (now - b.at) / 1000);
     const k = Data.plays(sums[e.id]).find(p => p.type === (e.period === 2 ? 'start-2nd-half' : 'kickoff'));
     if (k?.wall && e.period < 3) {
       const w = start + (now - k.wall) / 1000, end = start + 2700;
@@ -64,16 +64,42 @@
       // ESPN rechnet Tage in US-Zeit, deshalb gestern bis morgen laden; laufend nur die Tage mit aktiven Spielen
       const full = all || !events.length || Date.now() - fullAt > 3e5, D = [-1, 0, 1].map(o => ymd(day(o)));
       const js = await Promise.all((full ? D : D.slice(0, 2)).map(d => get(API + 'all/scoreboard?limit=400&dates=' + d, true)));
-      const by = full ? {} : Object.fromEntries(events.map(e => [e.id, e]));
+      const by = full ? {} : Object.fromEntries(events.filter(e => !e.af).map(e => [e.id, e]));
       for (const j of js) for (const r of j.events || []) { let e; try { e = Data.event(r); } catch { } if (e) by[e.id] = e; }
-      events = Object.values(by); events.forEach(goalCheck); if (full) fullAt = Date.now(); failed = false; snap = null;
+      events = Object.values(by); events.push(...World.extra(events)); events.forEach(goalCheck); if (full) fullAt = Date.now(); failed = false; snap = null;
     } catch (x) {
-      failed = true;
+      failed = true; events = events.filter(e => !e.af); if (!snap) events.push(...World.extra(events));
       if (!events.length) try { snap = await get('snapshot.json'); events = snap.events; hist = snap.hist; } catch { }
     }
     busy = false; list(); if (open && !isDemo(open)) await detail(); background();
   }
+  // zweite Quelle: kleine Ligen weltweit
+  async function world(force) {
+    if (snap || !await World.refresh(force, open)) return;
+    events = events.filter(e => !e.af); events.push(...World.extra(events)); events.forEach(goalCheck); more(); list();
+    if (open && find(open)?.af) await detail(); background();
+  }
+  let setup = false, setupMsg = '';
+  function more() {
+    const w = World.info(), el = $('more'); el.hidden = tab !== 'live' || !!snap; if (el.hidden) return;
+    const E = { key: 'Der Schlüssel wird nicht mehr angenommen. Bitte neu eingeben.', limit: 'Die Abfragen für heute sind aufgebraucht. Morgen geht es weiter.', plan: 'Dein Zugang bei API-Football erlaubt diese Abfrage nicht.', rate: 'Zu viele Abfragen auf einmal. Es geht gleich weiter.', net: 'Die weltweiten Spiele laden gerade nicht. Neuer Versuch folgt.' }[w.err];
+    const h = setup ? `<h3>Alle Live-Spiele einschalten</h3><ol><li><a href="https://dashboard.api-football.com/register" target="_blank" rel="noopener">Kostenlos bei API-Football anmelden</a></li><li>Dort den Schlüssel (API Key) kopieren</li><li>Hier einfügen</li></ol><input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Schlüssel einfügen" aria-label="Schlüssel"><p class="no" id="keymsg">${esc(setupMsg)}</p><button class="go" id="savekey">Einschalten</button><button class="txt" id="cancel">Abbrechen</button>${w.on ? '<button class="txt" id="forget">Schlüssel löschen</button>' : ''}<p class="foot">Der Schlüssel bleibt nur auf diesem Gerät.</p>`
+      : w.on ? `<p class="foot">${E ? esc(E) : `Weltweit alle Ligen${w.ok ? ', Stand ' + time(w.ok) + ' Uhr' : ''}. Kleine Ligen werden ${w.fast ? 'alle 20 Sekunden' : 'alle 5 Minuten'} erneuert.`} <button class="txt" id="setup">Ändern</button></p>`
+      : '<h3>Es fehlen Spiele?</h3><p>Kleine Ligen wie Ägypten, Oman oder Sambia kommen aus einer zweiten Quelle.</p><button class="go" id="setup">Alle Live-Spiele einschalten</button>';
+    if (more.h !== h) { more.h = h; el.className = w.on && !setup ? '' : 'card'; el.innerHTML = h; }
+  }
+  $('more').onclick = async ev => {
+    const id = ev.target.id; if (id === 'setup' || id === 'cancel') { setup = id === 'setup'; setupMsg = ''; more(); }
+    if (id === 'forget') { World.forget(); setup = false; events = events.filter(e => !e.af); more(); list(); }
+    if (id === 'savekey') {
+      const k = $('key').value.trim(); if (!/^[\w-]{16,80}$/.test(k)) { $('keymsg').textContent = 'Das sieht nicht wie ein Schlüssel aus.'; return; }
+      ev.target.disabled = true; ev.target.textContent = 'Wird geprüft …';
+      try { await World.setKey(k); setup = false; more(); await world(true); }
+      catch (x) { ev.target.disabled = false; ev.target.textContent = 'Einschalten'; $('keymsg').textContent = x.message === 'key' ? 'Dieser Schlüssel ist falsch.' : 'Die Prüfung hat nicht geklappt. Versuche es gleich noch einmal.'; }
+    }
+  };
   function list() {
+    more();
     const n = events.filter(live).length;
     $('count').textContent = n + ' live'; $('count').classList.toggle('dot', n > 0);
     $('stale').hidden = !failed;
@@ -85,7 +111,7 @@
     const L = events.filter(e => (tab === 'live' ? live(e) : ymd(new Date(e.t)) === ymd(D) || (tab === 'today' && live(e))) && (!q || (e.home.name + ' ' + e.away.name + ' ' + e.league).toLowerCase().includes(q)));
     const G = {}; for (const e of L) (G[e.lid] ||= []).push(e);
     const rank = g => { const i = TOP.findIndex(x => x.test(g[0].league)); return i >= 0 ? i : /friendly/i.test(g[0].league) ? 99 : 50; };
-    const pick = e => { const v = verdicts[e.id]; return !v || v.none || e.done ? '' : `<em class="${v.p >= .98 ? 'sure' : ''}">${v.title === 'Offenes Spiel' ? 'Offenes Spiel' : 'Tipp: ' + esc(v.k === 'draw' ? 'Unentschieden' : e[v.k].short)}${v.p >= .98 ? ', fast sicher' : ''}</em>`; };
+    const pick = e => { const v = verdicts[e.id]; return !v || v.none || e.done ? '' : `<em class="${v.p >= .98 && !e.af ? 'sure' : ''}">${v.title === 'Offenes Spiel' ? 'Offenes Spiel' : 'Tipp: ' + esc(v.k === 'draw' ? 'Unentschieden' : e[v.k].short)}${v.p >= .98 && !e.af ? ', fast sicher' : ''}</em>`; };
     const row = e => `<button class="m" data-id="${esc(e.id)}"><time class="${live(e) ? 'lv' : ''}" data-clock="${esc(e.id)}">${esc(clock(e))}</time><span><span>${crest(e.home)}${esc(e.home.name)}</span><span>${crest(e.away)}${esc(e.away.name)}</span></span><b>${e.state === 'pre' || off(e) ? '' : e.home.score + '<br>' + e.away.score}</b>${pick(e)}</button>`;
     const html = (Object.values(G).sort((a, b) => rank(a) - rank(b) || a[0].league.localeCompare(b[0].league)).map(g => `<div class="lg">${esc(g[0].league)}</div><div class="list">${g.sort((a, b) => live(b) - live(a) || a.t - b.t).map(row).join('')}</div>`).join('')
       || `<p class="empty">${q ? 'Nichts gefunden.' : tab === 'live' ? 'Gerade läuft kein Spiel. Unter „Heute“ siehst du, was noch kommt.' : 'Keine Spiele gefunden.'}</p>`);
@@ -93,7 +119,9 @@
     const out = snap ? dm + html : html + dm;
     if (list.h !== out.replace(/data-clock[^<]*</g, '')) { list.h = out.replace(/data-clock[^<]*</g, ''); $('games').innerHTML = out; }
   }
+  const EMPTY = { matches: [], goals: [], names: {} };
   async function league(e) {
+    if (e.af) return EMPTY;
     if (hist[e.lid]) return hist[e.lid];
     const slug = e.slug || sums[e.id]?.header?.league?.slug; if (!slug) throw Error('Liga unbekannt');
     const y = new Date().getFullYear();
@@ -110,12 +138,13 @@
   }
   async function detail(first, force) {
     const run = opened, id = open, e0 = find(id); if (!e0) { if (events.length) location.hash = ''; return; }
-    if (!snap && !e0.demo && !e0.done && (force || Date.now() - (sumAt[id] || 0) > (live(e0) ? 14e3 : 6e4))) {
+    if (e0.af && !e0.done) await World.strength(id);
+    if (!snap && !e0.demo && !e0.af && !e0.done && (force || Date.now() - (sumAt[id] || 0) > (live(e0) ? 14e3 : 6e4))) {
       sumAt[id] = Date.now(); try { sums[id] = await get(API + 'all/summary?event=' + encodeURIComponent(id), true); } catch { sumAt[id] = 0; }
     }
     let h; try { h = await league(e0); } catch { h = null; }
     const e = find(id); if (run !== opened || open !== id || !e) return;
-    const H0 = h || { matches: [], goals: [], names: {} }; render(e, H0, !h);
+    const H0 = h || EMPTY; render(e, H0, !h);
     if (h && !e.done) loadDigests(e, h).then(n => { if (n && run === opened && open === id) { const x = find(id); if (x) render(x, h, false); } });
   }
 
@@ -135,10 +164,11 @@
     let c = cache[e.id];
     if (live(e) && c) e.odds = c.odds; // Quote vom Anpfiff festhalten
     const D = e.demo ? demo.raw.digests : recent(e, h).map(m => digests[m.id]).filter(Boolean), X = e.demo ? demo.raw.xi : { [e.home.id]: Data.starters(sums[e.id], e.home.id), [e.away.id]: Data.starters(sums[e.id], e.away.id) };
-    const ck = [h.matches.length, D.length, !!X[e.home.id], !!X[e.away.id], JSON.stringify(e.odds)].join('|');
+    const ck = [h.matches.length, D.length, !!X[e.home.id], !!X[e.away.id], JSON.stringify(e.odds), JSON.stringify(e.af && World.known(e.id))].join('|');
     if (!c || c.ck !== ck) {
       const x = c && c.n === h.matches.length ? c.ctx : Systems.context(h.matches, e.home.id, e.away.id, e.t), p = Systems.predict(Model, x, D, X, market(e.odds));
-      c = cache[e.id] = { ck, n: h.matches.length, odds: e.odds, ctx: x, xi: X, pre: { ...p, ...Engine.summary(Engine.grid(p.lh, p.la, 0, 0, -0.06)), sample: [x.G[e.home.id].length, x.G[e.away.id].length] } };
+      if (e.af) { const w = World.known(e.id) || { lh: 1.45, la: 1.15 }; p.lh = w.lh; p.la = w.la; p.sys = [[w.lh, w.la], null, null, null]; }
+      c = cache[e.id] = { ck, n: h.matches.length, odds: e.odds, ctx: x, xi: X, pre: { ...p, ...Engine.summary(Engine.grid(p.lh, p.la, 0, 0, -0.06)), sample: e.af ? [World.known(e.id)?.n || 0, World.known(e.id)?.n || 0] : [x.G[e.home.id].length, x.G[e.away.id].length] } };
     }
     const pre = c.pre, on = live(e) && e.period < 3; let now = null, st = null, m = 0, rem = 1, h0 = 0, a0 = 0;
     if (on) {
@@ -213,13 +243,13 @@
   function render(e, h, noHist) {
     head(e);
     if (off(e)) { $('rest').innerHTML = '<p class="info">Dieses Spiel findet nicht statt.</p>'; return; }
-    const c = compute(e, h), { pre, now, st, r, sc, G } = c, A = answer(e, c), [lv, dots] = level(A.p), extra = live(e) && !now, real = e.home.score > e.away.score ? 'home' : e.home.score < e.away.score ? 'away' : 'draw';
+    const c = compute(e, h), { pre, now, st, r, sc, G } = c, A = answer(e, c), [lv, dots] = level(e.af ? Math.min(A.p, .97) : A.p), extra = live(e) && !now, real = e.home.score > e.away.score ? 'home' : e.home.score < e.away.score ? 'away' : 'draw';
     note(e, c); verdicts[e.id] = A;
     $('act').innerHTML = e.demo && e.done ? '<button class="go" id="again">Testspiel neu starten</button>' : '';
     let H = '';
-    const info = e.demo && !e.done ? 'Testspiel: echter Verlauf vom 29.12.2026 im Zeitraffer.' : extra ? 'Verlängerung: Die Prognose gilt für die reguläre Spielzeit.' : noHist ? 'Für diese Liga fehlen Ergebnisse. Die Prognose ist unsicher.' : Math.min(...pre.sample) < 6 ? 'Zu diesen Teams gibt es wenig Daten. Die Prognose ist unsicher.' : '';
+    const info = e.demo && !e.done ? 'Testspiel: echter Verlauf vom 29.12.2026 im Zeitraffer.' : extra ? 'Verlängerung: Die Prognose gilt für die reguläre Spielzeit.' : e.af ? (pre.sample[0] ? 'Kleine Liga: Prognose aus Spielstand, Zeit und Saisontoren beider Teams. Weniger genau als bei großen Ligen.' : 'Kleine Liga: Prognose nur aus Spielstand und Spielzeit. Wie stark die Teams sind, ist nicht bekannt.') : noHist ? 'Für diese Liga fehlen Ergebnisse. Die Prognose ist unsicher.' : Math.min(...pre.sample) < 6 ? 'Zu diesen Teams gibt es wenig Daten. Die Prognose ist unsicher.' : '';
     if (info) H += `<p class="info">${info}</p>`;
-    const thin = noHist || Math.min(...pre.sample) < 6;
+    const thin = !e.af && (noHist || Math.min(...pre.sample) < 6);
     H += `<section class="ans${lv === 'Fast sicher' && !e.done ? ' sure' : ''}"><small>${e.done ? 'Prognose vor dem Anpfiff' : now ? 'Live-Prognose' : 'Prognose'}</small><h2>${esc(A.title)}</h2>${A.sub ? `<p>${esc(A.sub)}</p>` : ''}
       <div class="lv"><div><small>Sicherheit</small><b>${thin && dots > 2 ? 'Mittel' : lv}</b></div><span class="dots" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= (thin ? Math.min(dots, 2) : dots) ? 'on' : ''}"></i>`).join('')}</span><strong>${pc(A.p)}</strong></div>
       ${e.done ? `<p class="${real === A.k ? 'ok' : 'no'}">${real === A.k ? 'Richtig vorhergesagt' : 'Falsch vorhergesagt'}</p>` : ''}</section>`;
@@ -229,7 +259,7 @@
     H += `<section class="facts">${line('Wahrscheinlichster Endstand', `${s0.h} : ${s0.a}`)}${e.done ? '' : line(now ? 'Nächstes Tor' : 'Erstes Tor', now && now.goalAny < .35 ? 'Eher keins mehr' : Math.abs(nx) < .06 ? 'Beide gleich' : nx > 0 ? e.home.short : e.away.short)}${sc[0] && !e.done ? line(now ? 'Trifft am ehesten noch' : 'Trifft am ehesten', sc[0].name) : ''}${safe ? line('Sicherster Zusatztipp', safe.t) : ''}</section>`;
     const why = reasons(e, c, A.k); if (why.length) H += `<section><h3>Warum</h3><ul class="why">${why.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>`;
     const say = v => { const d = v.home - v.away, k = top(v); return k === 'draw' || Math.abs(d) < .08 ? 'Ausgeglichen' : (d > 0 ? e.home.short : e.away.short); };
-    H += `<section><h3>Die 5 Systeme</h3><div class="five">${Systems.NAMES.map((n, i) => { const v = c.five[i]; return `<div><span>${n}</span>${v ? `<i class="bal"><u style="left:${50 - (v.home - v.away) * 46}%"></u></i><b>${esc(say(v))}</b>` : `<em>${i === 4 ? (e.done ? 'Spiel beendet' : 'Startet mit dem Anpfiff') : 'Keine Quoten vorhanden'}</em>`}</div>`; }).join('')}</div><p class="foot">${e.done ? '' : now ? 'Rechnet live mit. ' : 'Wird laufend aktualisiert. '}${c.count} Messwerte ausgewertet${c.xi[e.home.id] && c.xi[e.away.id] ? ', Aufstellungen eingerechnet' : ''}.</p></section>`;
+    if (!e.af) H += `<section><h3>Die 5 Systeme</h3><div class="five">${Systems.NAMES.map((n, i) => { const v = c.five[i]; return `<div><span>${n}</span>${v ? `<i class="bal"><u style="left:${50 - (v.home - v.away) * 46}%"></u></i><b>${esc(say(v))}</b>` : `<em>${i === 4 ? (e.done ? 'Spiel beendet' : 'Startet mit dem Anpfiff') : 'Keine Quoten vorhanden'}</em>`}</div>`; }).join('')}</div><p class="foot">${e.done ? '' : now ? 'Rechnet live mit. ' : 'Wird laufend aktualisiert. '}${c.count} Messwerte ausgewertet${c.xi[e.home.id] && c.xi[e.away.id] ? ', Aufstellungen eingerechnet' : ''}.</p></section>`;
 
     const bar = l => l.map(x => `<div class="r"><span>${esc(x.t)}</span><div class="bar"><i style="width:${x.p * 100}%"></i></div><b>${pc(x.p)}</b></div>`).join('');
     let D = `<h3>Ausgang</h3>${bar([{ t: e.home.short, p: r.home }, { t: 'Unentschieden', p: r.draw }, { t: e.away.short, p: r.away }])}<h3>Endstand</h3>${bar(r.scores.slice(0, 4).map(s => ({ t: s.h + ' : ' + s.a, p: s.p })))}`;
@@ -246,14 +276,14 @@
   async function background() {
     if (working || snap) return; working = true;
     const D = ymd(day()), rank = e => { const i = TOP.findIndex(x => x.test(e.league)); return i < 0 ? 60 : i; };
-    const L = events.filter(e => !off(e) && !/friendly/i.test(e.league) && (live(e) || (ymd(new Date(e.t)) === D && !e.done))).sort((a, b) => live(b) - live(a) || rank(a) - rank(b) || a.t - b.t).slice(0, 40);
+    const L = events.filter(e => !off(e) && !/friendly/i.test(e.league) && (live(e) || (ymd(new Date(e.t)) === D && !e.done))).sort((a, b) => live(b) - live(a) || rank(a) - rank(b) || a.t - b.t).slice(0, 200);
     let n = 0;
     for (const e of L) {
       if (document.hidden) break;
       try {
         const old = verdicts[e.id]; if (old && !live(e) && Date.now() - (old.at || 0) < 6e5) continue;
         if (!e.slug && !hist[e.lid] && !sums[e.id]) sums[e.id] = await get(API + 'all/summary?event=' + e.id);
-        const h = await league(e), c = compute(find(e.id) || e, h); if (Math.min(...c.pre.sample) < 6) { verdicts[e.id] = { none: 1, at: Date.now() }; continue; }
+        const h = await league(e), c = compute(find(e.id) || e, h); if (e.af ? c.r[top(c.r)] < .7 : Math.min(...c.pre.sample) < 6) { verdicts[e.id] = { none: 1, at: Date.now() }; continue; }
         verdicts[e.id] = { ...answer(e, c), at: Date.now() }; if (++n % 4 === 0) list(); await wait(30);
       } catch { }
     }
@@ -283,13 +313,13 @@
   }, 500);
 
   function route() {
-    const m = location.hash.match(/^#m-(\d+)$/);
+    const m = location.hash.match(/^#m-(a?\d+)$/);
     if (m) show(m[1]); else { open = null; opened++; $('match').hidden = true; $('home').hidden = false; }
   }
   $('games').onclick = ev => { const b = ev.target.closest('[data-id]'); if (b) location.hash = 'm-' + b.dataset.id; };
   $('body').onclick = ev => { if (ev.target.id === 'again') show('1'); };
   $('back').onclick = () => { location.hash = ''; };
-  $('reload').onclick = () => { $('count').textContent = 'Lädt …'; load(true); };
+  $('reload').onclick = () => { $('count').textContent = 'Lädt …'; load(true); world(true); };
   $('search').oninput = list;
   for (const [k, id] of [['live', 't-live'], ['today', 't-today'], ['tom', 't-tom']]) $(id).onclick = () => { tab = k; list(); };
   addEventListener('hashchange', route);
@@ -299,8 +329,9 @@
   setInterval(() => {
     if (document.hidden || snap) return; const now = Date.now(), hot = events.some(e => live(e) || (e.state === 'pre' && e.t < now + 6e4 && e.t > now - 72e5));
     if (now - lastPoll >= (hot ? 1e4 : 6e4)) { lastPoll = now; load(); }
+    world();
   }, 1000);
-  load().then(route);
+  load().then(route).then(() => world());
   // Selbst-Update: neue Version auf dem Server -> neu laden, aber nicht mitten in einer Analyse oder Eingabe
   let ver = null;
   async function update() {
