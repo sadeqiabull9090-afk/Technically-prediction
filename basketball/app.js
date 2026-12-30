@@ -209,11 +209,20 @@
 
   // ---- Screenshot: alle Linien aus dem Bild laufend mit dem aktuellen Stand bewerten
   function judge(e, c) {
-    const S = scans[e.id]; if (!S) return []; const R = Engine.rounds(c.pre, c.r, state(e, c)), L = LG(e), T = c.r.T;
+    const S = scans[e.id]; if (!S) return []; const R = Engine.rounds(c.pre, c.r, state(e, c)), L = LG(e), now = e.home.score + e.away.score, G = {}, sumP = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += (e.home.per[i] || 0) + (e.away.per[i] || 0); return s; };
+    // Bild veraltet? Dann zählen seine Quoten nicht mehr als Hinweis auf die Erwartung
+    S.stale = c.now && S.T != null && now - S.T > 4 ? S.T : null;
+    const range = x => { // Verteilung für Spiel, Halbzeit oder Viertel
+      const k = x.kind + x.per; if (k in G) return G[k]; let r = null; if (x.kind === 'game') r = c.r; else if (x.per > 10) { const h = x.per - 10, n = L.per / 2; if (L.per === 2) { const z = R.find(z => z.p === h); r = z ? z.r : null; } else if (h < 3) { const a = (h - 1) * n, cur = c.now ? e.period - 1 : 0; r = Engine.part(R, a + 1, a + n, c.now ? sumP(a, Math.min(a + n, R.length ? R[0].p - 1 : a + n)) : 0); if (c.now && cur >= a + n) r.over = true; if (!e.home.per.length && c.now) r = null; } } else r = R.find(z => z.p === x.per)?.r || null;
+      if (r && !r.over) { // die Quoten auf dem Bild sind selbst die beste Auskunft: Mitte und Streuung mischen, mit der Restzeit abnehmend
+        const M = S.mix ||= {}, rest = r.m - r.T; if (!(k in M) && !S.stale) { const i = Engine.implied(S.rows.filter(y => y.sure && y.ov && y.un && y.kind === x.kind && y.per === x.per)); M[k] = i && i.m > r.T - 2 && Math.abs(i.m - r.m) < 4 * r.sd ? { d: i.m - r.m, rest: Math.max(1, rest), s: i.sd ? Math.min(1.8, Math.max(.6, i.sd / r.sd)) : 1 } : null; }
+        const w = M[k]; if (w) r = { ...r, m: Math.max(r.T, r.m + .7 * w.d * Math.min(1, rest / w.rest)), sd: r.sd * (1 + w.s) / 2 };
+      } return G[k] = r;
+    };
     return S.rows.map(x => {
-      let r = null, w = '', why = ''; if (x.kind === 'game') { r = c.r; if (x.x < r.mean * .68 && x.x > T * .4 || x.x < r.mean * .5) { r = null; why = 'zählt wohl nur für ein Team'; } }
-      else if (x.kind === 'period') { const n = x.per > 10 ? (L.per === 2 ? x.per - 10 : 0) : x.per, z = R.find(z => z.p === n); w = x.per > 10 ? x.per - 10 + '. Halbzeit' : x.per + '. Viertel'; if (z && Math.abs(x.x - z.r.m) < 45) r = z.r; else why = 'nicht berechnet'; }
-      if (!r) return { ...x, w, why }; const p = Engine.over(r, x.x); return { ...x, w, p, done: r.T > x.x };
+      const w = x.kind === 'game' ? '' : x.per > 10 ? x.per - 10 + '. Halbzeit' : x.per + '. Viertel', r = range(x); if (!r) return { ...x, w, why: 'nicht berechnet' };
+      if (x.kind === 'game' && (x.x < r.mean * .5 || x.x < r.mean * .68 && x.x > now * .4)) return { ...x, w, why: 'zählt wohl nur für ein Team' }; if (r.over) return { ...x, w, p: r.T > x.x ? 1 : 0, done: true };
+      const p = Engine.over(r, x.x); return { ...x, w, p, done: r.T > x.x };
     }).sort((a, b) => (a.kind === b.kind ? a.per - b.per : a.kind === 'game' ? -1 : 1) || a.x - b.x);
   }
   // Nur Tipps, die mit Quote auf dem Bild stehen und sicher gelesen wurden
@@ -224,8 +233,8 @@
     const A = judge(e, c), O = picks(A), b = O[0], nm = o => `${o.x.w ? o.x.w + ': ' : ''}${o.k} ${ln(o.x.x)}`, age = Math.round((Date.now() - S.at) / 6e4), unsure = A.filter(x => !x.sure).length;
     if (b) { const k = b.x.x + '|' + b.q; if (S.picKey !== k) { S.picKey = k; S.pic = null; for (const rd of S.reads) if (!S.pic) try { S.pic = Scan.show(rd, b.x.x, b.q); } catch { } } }
     const word = !b ? '' : b.p >= .95 ? 'Sehr sicher' : b.p >= .85 ? 'Sicher' : b.p >= .7 ? 'Wahrscheinlich' : 'Unsicher, besser lassen';
-    const cell = (x, o) => { const z = o ? x.ov : x.un, p = o ? x.p : 1 - x.p, top = b && b.x === x && b.k === (o ? 'Über' : 'Unter'); return `<div class="${top ? 'top' : ''}"><b>${z ? num(z) : '–'}</b><small>${x.p == null || !z ? '' : x.done ? (o ? 'erreicht' : 'verloren') : pc(p)}</small></div>`; };
-    return btn + (b ? `<section class="best ${b.p >= .85 ? 'good' : b.p < .7 ? 'weak' : ''}"><small>Sicherster Tipp auf deinem Bild</small><h2>${esc(nm(b))}</h2><div class="pq"><strong>${pc(b.p)}</strong><span>${word}<br>Quote auf deinem Bild: ${num(b.q)}</span></div>${S.pic ? `<img class="crop" src="${S.pic}" alt="Ausschnitt aus deinem Screenshot">` : ''}<p>${b.p * b.q >= 1 ? `Fair wäre laut App ${num(1 / b.p)}. Die Quote auf dem Bild ist höher.` : `Fair wäre laut App ${num(1 / b.p)}. Zu dieser Quote verlierst du auf Dauer ${num((1 - b.p * b.q) * 10)} € pro 10 €.`}</p></section>`
+    const cell = (x, o) => { const z = o ? x.ov : x.un, p = o ? x.p : 1 - x.p, top = b && b.x === x && b.k === (o ? 'Über' : 'Unter'); return `<div class="${top ? 'top' : ''}"><b>${z ? num(z) : '–'}</b><small>${x.p == null || !z ? '' : x.done ? ((x.p === 0) === !o ? 'erreicht' : 'verloren') : pc(p)}</small></div>`; };
+    return btn + (S.stale != null ? `<section class="msg"><b>Dein Bild ist nicht mehr aktuell.</b> Darauf stehen ${S.T} Punkte, jetzt sind es ${e.home.score + e.away.score}. Die Quoten bei Tipico haben sich geändert, mach einen neuen Screenshot.</section>` : '') + (b ? `<section class="best ${b.p >= .85 ? 'good' : b.p < .7 ? 'weak' : ''}"><small>Sicherster Tipp auf deinem Bild</small><h2>${esc(nm(b))}</h2><div class="pq"><strong>${pc(b.p)}</strong><span>${word}<br>Quote auf deinem Bild: ${num(b.q)}</span></div>${S.pic ? `<img class="crop" src="${S.pic}" alt="Ausschnitt aus deinem Screenshot">` : ''}<p>${b.p * b.q >= 1 ? `Fair wäre laut App ${num(1 / b.p)}. Die Quote auf dem Bild ist höher.` : `Fair wäre laut App ${num(1 / b.p)}. Zu dieser Quote verlierst du auf Dauer ${num((1 - b.p * b.q) * 10)} € pro 10 €.`}</p></section>`
       + (O.length > 1 ? `<section><h3>Danach am sichersten</h3>${O.slice(1, 4).map(o => `<div class="ln"><span>${esc(nm(o))}</span><small>${num(o.q)}</small><b class="${o.p >= .85 ? 'ok' : ''}">${pc(o.p)}</b></div>`).join('')}</section>` : '') : '<section class="msg">Auf dem Bild ist keine offene Über/Unter-Linie, die ich sicher lesen konnte. Mach am besten einen neuen Screenshot.</section>')
       + `<section><h3>Das steht auf deinem Bild</h3><div class="gr hd"><span>Linie</span><b>Über</b><b>Unter</b></div>${A.map(x => `<div class="gr"><span>${x.w ? `<small>${esc(x.w)}</small>` : ''}${ln(x.x)}${x.why ? `<small>${x.why}</small>` : !x.sure ? '<small class="no">unsicher gelesen</small>' : ''}</span>${cell(x, 1)}${cell(x, 0)}</div>`).join('')}<p class="note">Oben die Quote von deinem Bild (${age < 1 ? 'gerade eben' : 'vor ' + age + ' Min.'}), darunter die Chance laut App. ${man(e) ? '' : 'Die Chance läuft live weiter, die Quote bleibt wie auf dem Bild. '}${unsure ? 'Unsicher Gelesenes wird nie als Tipp empfohlen.' : ''}</p></section>`;
   }
@@ -240,7 +249,7 @@
     try {
       say('Bild wird gelesen … Beim ersten Mal dauert es etwas länger.'); let text = '', st = null; const reads = [];
       try { for (const f of files.slice(0, 4)) { const r = await Scan.read(f); reads.push(r); text += r.text + '\n'; st = !st ? r.stand : { ...st, per: st.per || r.stand.per, sec: st.sec ?? r.stand.sec, score: st.score || r.stand.score, q: st.q[0].length ? st.q : r.stand.q, names: st.names.length === 2 ? st.names : r.stand.names }; } } catch { say('Das Bild ließ sich nicht lesen. Prüfe dein Internet und versuche es noch einmal.'); return; }
-      const pool = events.filter(e => !off(e) && !e.done).sort((a, b) => live(b) - live(a) || a.t - b.t), names = '\n' + st.names.join('\n'), G = Scan.games(text + names, pool), cur = open && find(open); if (open !== from) { scanMsg = ''; return; }
+      const pool = events.filter(e => !off(e) && !e.done).sort((a, b) => live(b) - live(a) || a.t - b.t), names = '\n' + st.names.join('\n'), G0 = Scan.games(text + names, pool), G = G0.length ? G0 : Scan.byScore(text + names, pool, st), cur = open && find(open); if (open !== from) { scanMsg = ''; return; }
       let e = cur && (cur.shot || Scan.games(text + names, [{ ...cur, away: cur.home }]).length || Scan.games(text + names, [{ ...cur, home: cur.away }]).length || cur.w && !G.length || G.includes(cur) || !G.length && !(st.names.length === 2 && st.score)) ? cur : G.length === 1 || G.length && !cur ? G[0] : null;
       if (!e && G.length) { say('Im Bild sind mehrere Spiele. Öffne eins davon und wähle den Screenshot dann noch einmal.'); return; }
       if (e?.w && !e.man && live(e)) { if (st.sec != null && st.per === e.period) e.fix = { per: e.period, sec: st.sec, at: Date.now() }; } else if (!e || e.shot || e.w) { if (e?.w && st.names.length === 2 && G.includes(e)) { /* Reihenfolge der Teams im Bild kann vertauscht sein */ const w = Scan.first(text + names, e); if (w && st.score) { st.score.reverse(); st.q.reverse(); } } const n = fromShot(st, text, e); if (!e && !n) { say('Ich finde im Bild keinen Spielstand. Zeig im Screenshot die Teams, die Punkte und das Viertel. Du kannst auch zwei Bilder auf einmal auswählen: eins mit dem Spielstand, eins mit Über/Unter.'); return; } e ||= n; }
@@ -248,7 +257,7 @@
       if (man(e)) { // die ausgeglichenste Linie im Bild ist die Erwartung des Wettanbieters
         const b = use.filter(r => r.kind === 'game' && r.sure && r.ov > 1.2 && r.un > 1.2 && r.x > Math.max(T, 110) && 1 / r.ov + 1 / r.un < 1.3).sort((x, y) => Math.abs(x.ov - x.un) - Math.abs(y.ov - y.un))[0]; if (b) { e.odds = { pre: null, live: { total: b.x, ov: b.ov, un: b.un }, by: 'Aus deinem Screenshot' }; delete seen[e.id]; }
       }
-      if (use.length) scans[e.id] = { rows: use, at: Date.now(), reads }; else if (!man(e)) { say('Im Bild habe ich keine Über/Unter-Linie gefunden. Zeig im Screenshot die Liste „Über/Unter“ mit Punktzahl und Quote.'); return; }
+      if (use.length) scans[e.id] = { rows: use, at: Date.now(), reads, T: st.score ? st.score[0] + st.score[1] : null }; else if (!man(e)) { say('Im Bild habe ich keine Über/Unter-Linie gefunden. Zeig im Screenshot die Liste „Über/Unter“ mit Punktzahl und Quote.'); return; }
       scanMsg = ''; $('shotmsg').hidden = true; view = 'tip'; delete cache[e.id]; if (cur !== e) location.hash = 'm-' + e.id; else await detail(true, true);
     } finally { busyShot = false; }
   }

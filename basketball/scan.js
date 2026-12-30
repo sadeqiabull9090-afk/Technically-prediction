@@ -61,7 +61,7 @@
   // Spielstand aus Wörtern mit Position: Tabelle der Viertel, großer Spielstand, Viertel und Uhr. Einheiten: Bildbreite = 1
   function stand(W, H = 2) {
     const out = { names: [], per: 0, sec: null, q: [[], []], score: null }, N = t => { if (/\d[.,]\d/.test(t)) return null; const s = t.replace(/[()[\]|.,©]/g, '').replace(/^[OoQ]0?$/, '0'); return /^\d+$/.test(s) ? s : null; }, rows = [];
-    for (const w of W.filter(w => w.y > .05 * Math.min(H, 2) || H < .8).sort((a, b) => a.y - b.y)) { const r = rows.find(r => Math.abs(r.y - w.y) < .014); if (r) r.w.push(w); else rows.push({ y: w.y, w: [w] }); } rows.forEach(r => r.w.sort((a, b) => a.x - b.x));
+    for (const w of W.filter(w => w.y > .05 * Math.min(H, 2) || H < .8).sort((a, b) => a.y - b.y)) { const r = rows.find(r => Math.abs(r.y - w.y) < .014); if (r) r.w.push(w); else rows.push({ y: w.y, w: [w] }); } for (let i = rows.length; i--;) if (rows[i].y > H * .9 && H > 1.5) rows.splice(i, 1); rows.forEach(r => r.w.sort((a, b) => a.x - b.x));
     const all = rows.map(r => r.w.map(w => w.t).join(' ')).join('\n');
     // Abschnitt: "3. Viertel", "3/4", "V3", "Q3"
     let m = all.match(/([1-4])\s*[.,]?\s*(Viertel|Quarter)/i) || all.match(/(?:^|\s)([1-4])\/4(?=\s|$)/m) || all.match(/(?:^|\s)[VQ]([1-4])(?=\s|$)/im); if (m) out.per = +m[1]; m = all.match(/([12])\s*[.,]?\s*(Halbzeit|Hälfte|HZ)\b/i); if (m && !out.per) { out.per = +m[1]; out.half = true; } if (/Halbzeitpause|Pause/i.test(all) && !out.per) { out.per = 2; out.sec = 0; }
@@ -70,7 +70,7 @@
       if (out.table) return; const hd = r.w.map(w => ({ c: (w.x + w.x1) / 2, t: w.t.replace(/[).,]/g, '') })), col = hd.filter(h => /^[1-4]$/.test(h.t)), c1 = col.find(h => h.t === '1'), c2 = col.find(h => h.t === '2'); if (!c1 || !c2 || c2.c <= c1.c || r.w.some(w => /[a-z]{4}/i.test(w.t))) return;
       const dx = c2.c - c1.c, cols = hd.filter(h => /^([1-4HTM]|HT|Ges|Total)$/i.test(h.t) && h.c > .3), T = rows.slice(i + 1, i + 6).filter(x => x.w.some(w => /[a-zäöü]{3}/i.test(w.t)) && x.y - r.y < .25).slice(0, 2); if (T.length < 2) return;
       const get = x => { const v = {}; for (const w of x.w) { const n = N(w.t); if (n == null || w.x1 < c1.c - 2.5 * dx) continue; const parts = n.length === 4 && w.x1 - w.x > dx * .8 ? [[n.slice(0, 2), w.x + (w.x1 - w.x) * .2], [n.slice(2), w.x1 - (w.x1 - w.x) * .2]] : [[n, (w.x + w.x1) / 2]]; for (const [p, c] of parts) { const h = cols.reduce((a, b) => Math.abs(b.c - c) < Math.abs(a.c - c) ? b : a); if (Math.abs(h.c - c) < dx * .45) v[h.t.toUpperCase()] = +p; } } return v; };
-      const V = T.map(get); if (V.some(v => v[1] == null)) return; out.table = true;
+      const V = T.map(get); for (const v of V) { if (v.H == null && v.HT != null) v.H = v.HT; if (v[1] == null && v.H != null && v[2] != null && v.H >= v[2]) v[1] = v.H - v[2]; if (v[2] == null && v.H != null && v[1] != null && v.H >= v[1]) v[2] = v.H - v[1]; } if (V.some(v => v[1] == null)) return; out.table = true;
       V.forEach((v, k) => { for (let p = 1; p <= 4 && v[p] != null; p++) out.q[k].push(v[p]); if (v.H == null && v.HT != null) v.H = v.HT; }); const n = Math.min(out.q[0].length, out.q[1].length); out.q = out.q.map(q => q.slice(0, n)); if (!out.per) out.per = n;
       out.names = T.map(x => x.w.filter(w => w.x1 < c1.c - dx * .3 && /[a-zäöü]{2}/i.test(w.t)).map(w => w.t.replace(/^[^\wÄÖÜäöü]+/, '')).join(' ').trim()); const s = out.q.map(q => q.reduce((a, b) => a + b, 0)); out.score = s;
     });
@@ -90,6 +90,10 @@
     // Europäische Namen weichen oft ab (BC/BK, Sponsoren): dort reicht je Team ein eindeutiges Wort
     const any = x => norm(x.name).split(' ').some(w => w.length > 4 && !/^(basket|basketball|basketbol|women|sport|sports|lions|bulls|tigers|eagles|wolves|bears|united|academy|kaunas|beograd|istanbul)$/.test(w) && t.includes(' ' + w + ' '));
     return events.filter(e => e.w ? (has(e.home) || any(e.home)) && (has(e.away) || any(e.away)) : has(e.home) && has(e.away));
+  }
+  function byScore(text, events, st) {
+    if (!st?.score) return []; const T = st.score[0] + st.score[1], one = (x, y) => games(text, [{ w: true, home: x, away: x, y }]).length, L = events.filter(e => e.state === 'in' && (one(e.home) || one(e.away)));
+    const near = L.filter(e => { const a = [e.home.score, e.away.score], d = Math.min(Math.abs(a[0] - st.score[0]) + Math.abs(a[1] - st.score[1]), Math.abs(a[1] - st.score[0]) + Math.abs(a[0] - st.score[1])); return d <= Math.max(8, T * .12); }); return near.length === 1 ? near : [];
   }
   // true, wenn das Auswärtsteam im Bild zuerst steht
   function first(text, e) { const t = ' ' + norm(text) + ' ', at = x => { const p = norm(x.name).split(' ').filter(w => w.length > 3).map(w => t.indexOf(' ' + w + ' ')).filter(i => i >= 0); return p.length ? Math.min(...p) : -1; }, h = at(e.home), a = at(e.away); return h >= 0 && a >= 0 && a < h; }
@@ -122,5 +126,5 @@
     }
     return out;
   }
-  root.Scan = { both, show, first, warm, read, parse, games, stand };
+  root.Scan = { byScore, both, show, first, warm, read, parse, games, stand };
 })(typeof window === 'undefined' ? module.exports : window);

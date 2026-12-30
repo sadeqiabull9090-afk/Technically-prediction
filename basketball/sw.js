@@ -1,5 +1,5 @@
 // App-Dateien offline verfügbar; Netz zuerst. Eigener Bereich und eigener Cache, getrennt von der Fußball-App im Hauptordner.
-const C = 'korb-radar-app-8', F = ['./', 'index.html', 'weights.js', 'engine.js', 'scan.js', 'world.js', 'data.js', 'app.js', 'icon.png', 'manifest.webmanifest'];
+const C = 'korb-radar-app-9', F = ['./', 'index.html', 'weights.js', 'engine.js', 'scan.js', 'world.js', 'data.js', 'app.js', 'icon.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(F)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('korb-radar-app-') && x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

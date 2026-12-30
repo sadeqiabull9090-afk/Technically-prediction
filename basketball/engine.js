@@ -128,6 +128,14 @@
     }
     return out;
   }
-  // Spanne beliebiger Linie: Summe mehrerer Abschnitte (Halbzeit) wird als ein Abschnitt gerechnet
-  root.Engine = { setW: w => { WW = w; }, predict, live, before, feats, rounds, over, lines, cdf, inv, fairLine, tie, PRE, LIVE, MARK, BIG, LG, KK };
+  // Summe mehrerer Abschnitte (Halbzeit): done = schon beendete Abschnitte, R = Ergebnis von rounds()
+  function part(R, from, to, done) {
+    const P = R.filter(x => x.p >= from && x.p <= to); let T = done, m = done, v = 0; for (const x of P) { T += x.r.T; m += x.r.m; v += x.r.sd ** 2; } return { T, m, sd: Math.sqrt(v), f: P.length ? 1 : 0, q: 0, otp: 0, over: !P.length };
+  }
+  // Streuung und Mitte, die in den Quoten eines Bildes stecken. rows: [{x, ov, un}]
+  function implied(rows) {
+    const Z = rows.map(r => ({ x: r.x, z: inv(clamp((1 / r.ov) / (1 / r.ov + 1 / r.un), .03, .97)) })); if (!Z.length) return null; const mid = Z.slice().sort((a, b) => Math.abs(a.z) - Math.abs(b.z))[0]; let sd = null;
+    if (Z.length >= 3) { const mx = Z.reduce((s, a) => s + a.x, 0) / Z.length, mz = Z.reduce((s, a) => s + a.z, 0) / Z.length, b = Z.reduce((s, a) => s + (a.x - mx) * (a.z - mz), 0) / Z.reduce((s, a) => s + (a.x - mx) ** 2, 0); if (b < 0) sd = -1 / b; return { m: sd ? mx + mz * sd : mid.x, sd }; } return { m: mid.x + mid.z * 10, sd };
+  }
+  root.Engine = { setW: w => { WW = w; }, predict, live, before, feats, rounds, part, implied, over, lines, cdf, inv, fairLine, tie, PRE, LIVE, MARK, BIG, LG, KK };
 })(typeof window === 'undefined' ? module.exports : window);
