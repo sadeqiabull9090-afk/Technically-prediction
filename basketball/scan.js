@@ -24,7 +24,31 @@
     const m = text.match(/^\W*([A-ZÄÖÜ][^\d\n:]{2,}?)\s+(\d{1,3})\s*[:\-–]\s*(\d{1,3})\s+([A-ZÄÖÜ][^\d\n:]{2,}?)\s*$/m); const two = m && [+m[2], +m[3]]; if (m && !s.table) s.names = [m[1].trim(), m[4].trim()];
     // zweimal gelesen: nur bei gleichem Ergebnis gilt der Stand als sicher. Mit Viertel-Tabelle prüfen die Summen mit.
     s.safe = !!s.table || ok(s.score) && ok(two) && s.score.join() === two.join(); if (!s.table && !ok(s.score) && ok(two)) s.score = two;
-    if (!ok(s.score)) s.score = null; return { text, stand: s };
+    if (!ok(s.score)) s.score = null; return { text, stand: s, words: W, text2: lines(W), pic: draw(im, 0, 0, im.width, im.height, Math.min(1, 900 / im.width)) };
+  }
+  // Wörter mit Position -> Textzeilen (zweite, unabhängige Lesung)
+  function lines(W) { const R = []; for (const w of W.slice().sort((a, b) => a.y - b.y)) { const r = R.find(r => Math.abs(r.y - w.y) < .013); if (r) { r.w.push(w); r.y = (r.y * (r.w.length - 1) + w.y) / r.w.length; } else R.push({ y: w.y, w: [w] }); } return R.map(r => r.w.sort((a, b) => a.x - b.x).map(w => w.t).join(' ')).join('\n'); }
+  // Beide Lesungen zusammenführen. Nur Quoten, die zusammenpassen, gelten als sicher gelesen.
+  function both(a, b, teams) {
+    const A = parse(a, teams), B = parse(b, teams), key = r => r.kind + r.per + '|' + r.x, by = {}; for (const [l, i] of [[A, 0], [B, 1]]) for (const r of l) (by[key(r)] ||= [null, null])[i] = r;
+    const fit = (o, u) => { const m = 1 / o + 1 / u; return m > 1 && m < 1.25; }, out = [];
+    for (const k in by) {
+      const [p, q] = by[k], z = p || q, O = [p?.ov, q?.ov].filter(Boolean), U = [p?.un, q?.un].filter(Boolean); let ov = O[0] || null, un = U[0] || null, sure = false;
+      for (const o of O) for (const u of U) if (!sure && fit(o, u)) { ov = o; un = u; sure = true; }
+      out.push({ kind: z.kind, per: z.per, x: z.x, ov, un, sure });
+    }
+    // mit höherer Linie muss die Über-Quote steigen und die Unter-Quote fallen
+    out.sort((x, y) => x.x - y.x); for (const g of new Set(out.map(r => r.kind + r.per))) { const l = out.filter(r => r.kind + r.per === g).sort((x, y) => x.x - y.x); l.forEach((r, i) => { const a = l[i - 1], b = l[i + 1], bad = (x, y) => x && y && (x.ov && y.ov && x.ov > y.ov * 1.02 || x.un && y.un && x.un * 1.02 < y.un); if (bad(a, r) && bad(r, b) || l.length === 2 && bad(a, r) || (bad(a, r) && !bad(a, b) && b) || (bad(r, b) && a && !bad(a, b))) r.sure = false; }); }
+    // Nur eine Seite lesbar: gilt nur, wenn sie zwischen den Nachbarn mit sicheren Quoten liegt
+    for (const r of out) if (!r.sure && !(r.ov && r.un) && (r.ov || r.un)) { const k = r.ov ? 'ov' : 'un', l = out.filter(z => z.sure && z.kind === r.kind && z.per === r.per && z[k]), a = l.filter(z => z.x < r.x).pop(), b = l.find(z => z.x > r.x); if (a && b && r[k] > Math.min(a[k], b[k]) && r[k] < Math.max(a[k], b[k])) r.sure = true; }
+    return out;
+  }
+  // Ausschnitt des Bildes rund um eine Quote, Linie und Quote eingerahmt
+  function show(rd, x, q) {
+    const f = v => String(v).replace('.', ','), n = t => t.replace('.', ',').replace(/[^\d,]/g, ''), W = rd.words, Lx = W.filter(w => n(w.t) === f(x) || n(w.t).endsWith(f(x)) && n(w.t).length < f(x).length + 2), qs = q ? q.toFixed(2).replace('.', ',') : null, Qx = q ? W.filter(w => n(w.t) === qs) : []; let best = null;
+    for (const l of Lx) for (const o of Qx) { const dy = o.y - l.y, d = Math.abs(dy) < .02 ? Math.abs(o.x - l.x) * .3 : dy > 0 && dy < .09 ? dy + Math.abs((o.x + o.x1) / 2 - (l.x + l.x1) / 2) : 9; if (d < 9 && (!best || d < best.d)) best = { d, l, o }; }
+    const l = best?.l || Lx[0]; if (!l) return null; const P = rd.pic, w = P.width, y0 = Math.max(0, Math.round((l.y - .16) * w)), h = Math.min(P.height - y0, Math.round(.36 * w)), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(P, 0, y0, w, h, 0, 0, w, h); g.strokeStyle = '#12b76a'; g.lineWidth = 6;
+    for (const b of best ? [best.l, best.o] : [l]) g.strokeRect(b.x * w - 8, (b.y - b.h / 2) * w - y0 - 8, (b.x1 - b.x) * w + 16, b.h * w + 16); return c.toDataURL('image/jpeg', .85);
   }
   // Ausschnitt in Graustufen, wahlweise umgekehrt (helle Schrift auf dunkel) und mit vollem Kontrast
   function draw(im, x, y, w, h, k, inv, hard) {
@@ -51,7 +75,7 @@
       out.names = T.map(x => x.w.filter(w => w.x1 < c1.c - dx * .3 && /[a-zäöü]{2}/i.test(w.t)).map(w => w.t.replace(/^[^\wÄÖÜäöü]+/, '')).join(' ').trim()); const s = out.q.map(q => q.reduce((a, b) => a + b, 0)); out.score = s;
     });
     // großer Spielstand: zwei Zahlen in einer Zeile, links und rechts der Mitte, auch "71 : 58" oder "71:58"
-    for (const r of rows) { const t = r.w.map(w => w.t).join(' '), z = t.match(/(?:^|\s)(\d{1,3})\s*[:\-–]\s*(\d{1,3})(?=\s|$)/), n = r.w.filter(w => N(w.t) && w.h > .022); let s = null; if (z && (+z[1] >= 21 || +z[2] >= 21) && !/\d{1,2}[:.]\d{2}\s*(uhr|h)/i.test(t)) s = [+z[1], +z[2]]; else if (n.length === 2 && r.w.length <= 4 && n[0].x < .5 && n[1].x > .5 && n.every(w => +N(w.t) < 200)) { s = n.map(w => +N(w.t)); out.pill ||= [n[0].x1 + .005, r.y - .035, n[1].x - n[0].x1 - .01, .07]; } if (s && !out.score) out.score = s; else if (s && out.pill && !out.table) out.score = s; }
+    for (const r of rows) { const t = r.w.map(w => w.t).join(' '), z = t.match(/(?:^|\s)(\d{1,3})\s*[:\-–]\s*(\d{1,3})(?=\s|$)/), n = r.w.filter(w => N(w.t) && w.h > .022); let s = null; if (z && (+z[1] >= 21 || +z[2] >= 21) && !/\d{1,2}[:.]\d{2}\s*(uhr|h)/i.test(t)) s = [+z[1], +z[2]]; else if (n.length === 2 && r.w.length <= 4 && !/\d[.,]\d/.test(t) && n[0].x < .5 && n[1].x > .5 && n.every(w => +N(w.t) < 200)) { s = n.map(w => +N(w.t)); out.pill ||= [n[0].x1 + .005, r.y - .035, n[1].x - n[0].x1 - .01, .07]; } if (s && !out.score) out.score = s; else if (s && out.pill && !out.table) out.score = s; }
     // Uhr: mm:ss außerhalb der Statusleiste, nicht der Spielstand
     for (const w of W) { const c = w.t.match(/^\D?(\d{1,2}):(\d{2})\D?$/); if (c && out.sec == null && +c[1] <= 20 && +c[2] < 60 && w.y > .09 && !(out.score && +c[1] === out.score[0] && +c[2] === out.score[1])) out.sec = +c[1] * 60 + +c[2]; }
     if (out.per && !out.pill) { const v = W.find(w => /^(Viertel|Quarter|Halbzeit)$/i.test(w.t)); if (v) out.pill = [Math.max(0, v.x - .15), v.y + .02, .4, .1]; }
@@ -75,7 +99,7 @@
     const put = (x, side, q) => { if (!(x >= 10 && x < 400)) return; let r = out.find(r => r.x === x && r.kind === kind && r.per === per); if (!r) out.push(r = { kind, per, x, ov: null, un: null }); if (q > 1 && q < 60 && r[side] == null) r[side] = q; };
     for (const raw of text.split('\n')) {
       const s = raw.replace(/[|\[\]{}()]/g, ' ').replace(/(\d)\s*([.,])\s*(\d)/g, '$1,$3').replace(/[OoÖö0][\s-]*ber\b/g, 'Über'), n = norm(raw); if (!n) continue;
-      const tok = [...s.matchAll(/(^|[^\d,])([+\-–−]?)\s?(\d{1,3}),(\d{1,2})(?![\d,])/g)].map(m => ({ i: m.index, sg: m[2], v: +(m[3] + '.' + m[4]), d: m[4].length })), L = tok.filter(t => t.d === 1 && t.v >= 10), Q = tok.filter(t => t.d === 2 && t.v < 60);
+      const tok = [...s.matchAll(/(^|[^\d,])([+\-–−]?)\s?(\d{1,3}),(\d{1,2})(?![\d,])/g)].map(m => ({ i: m.index, sg: m[2], v: +(m[3] + '.' + m[4]), d: m[4].length })), L = tok.filter(t => t.d === 1 && t.v >= 10 || t.v >= 60), Q = tok.filter(t => t.d === 2 && t.v < 60);
       // Überschrift bestimmt, worauf sich die folgenden Zeilen beziehen
       if (!L.length && !Q.length) {
         const p = n.match(/(\d) (viertel|halbzeit|halfte|hz|quarter)/), about = /uber|unter|punkte|gesamt|total|handicap|spread|sieger|gewinn|gerade|topscorer|spieler|rebound|assist|dreier/.test(n);
@@ -93,10 +117,10 @@
         if (same && Q.length >= 2) { const f = L.length === 1 && side(L[0]) === 'un' ? ['un', 'ov'] : ['ov', 'un']; put(L[0].v, f[0], Q[0].v); put(L[0].v, f[1], Q[1].v); }
         else L.forEach((l, i) => { const q = Q.find(q => q.i > l.i && !(L[i + 1] && q.i > L[i + 1].i)) || (Q.length === L.length ? Q[i] : null), sd = side(l); if (sd) put(l.v, sd, q?.v); else put(l.v, 'ov', null); });
       } else if (L.length) wait = L.map((l, i) => ({ v: l.v, sd: side(l) || (L.length === 2 && L[0].v === L[1].v ? ['ov', 'un'][i] : null) }));
-      else if (wait) { if (wait.length === 1 && Q.length === 2 && !wait[0].sd) { put(wait[0].v, 'ov', Q[0].v); put(wait[0].v, 'un', Q[1].v); } else wait.forEach((l, i) => put(l.v, l.sd || 'ov', l.sd && Q[i]?.v)); wait = null; }
+      else if (wait) { if (wait.length === 1 && Q.length === 2) { put(wait[0].v, 'ov', Q[0].v); put(wait[0].v, 'un', Q[1].v); } else wait.forEach((l, i) => put(l.v, l.sd || 'ov', l.sd && Q.length === wait.length ? Q[i].v : null)); wait = null; }
       if (wait) wait.forEach(l => put(l.v, l.sd || 'ov', null));
     }
     return out;
   }
-  root.Scan = { first, warm, read, parse, games, stand };
+  root.Scan = { both, show, first, warm, read, parse, games, stand };
 })(typeof window === 'undefined' ? module.exports : window);
