@@ -60,7 +60,7 @@
   const SAFE = .95;
   function safe(G, sc = [0, 0], min = SAFE) { // min = .85: Haupttipp
     const n = sc[0] + sc[1], L = [], add = (g, k, f, x) => { let p = 0; for (const c of G) if (f(c.h, c.a)) p += c.p; if (p >= min) L.push({ g, k, x, p: Math.min(1, p) }); };
-    add(0, 'home', (h, a) => h > a); add(0, 'away', (h, a) => h < a); add(1, 'nota', (h, a) => h >= a); add(1, 'noth', (h, a) => h <= a);
+    add(0, 'home', (h, a) => h > a); add(0, 'away', (h, a) => h < a); // doppelte Chance (verliert nicht) ist nicht gewünscht
     if (!sc[0]) add(2, 'hs', h => h > 0); if (!sc[1]) add(2, 'as', (h, a) => a > 0);
     for (let l = Math.max(1, n); l <= 3; l++) { const g = 3; // nur Linien, die es beim Wettanbieter gibt: über 1,5 bis 3,5, unter 1,5 und 2,5
       add(g, 'over', (h, a) => h + a > l, l); if (l < 3) add(g, 'under', (h, a) => h + a <= l, l); }
