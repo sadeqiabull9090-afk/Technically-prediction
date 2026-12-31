@@ -23,6 +23,16 @@
   // Die Zahl, die am nächsten an der Mitte liegt und die gewünschte Sicherheit hat (nach Erfahrung gedämpft)
   function sicher(F, z, cap, need) { if (cap < need) return null; const mid = Math.floor(F.m) + .5; for (let d = 0; d < 90; d++) { let b = null; for (const up of [true, false]) { const x = mid + (up ? -d : d); if (x < F.T) continue; const y = Engine.over(F, x), w = wahr(up ? y : 1 - y, z); if (w >= need && (!b || w > b.p)) b = { x, up, p: Math.min(.97, w) }; } if (b) return b; } return null; }
 
+  // Blick in die Zukunft: erwarteter Weg der Punkte bis zum Ende, Bereich für 8 von 10 Spielen, und ab welchem Stand ein Tipp auf die Zahl x etwa 90 % erreicht.
+  // C(l): am Ende wird mehr gefoult, darum fehlen l Minuten vor Schluss noch etwas mehr Punkte als nach reiner Zeit. Gemessen an NBA-Spielen seit 2019.
+  const FC = [[0, 0], [2, 2], [5, 1.6], [12, -.6], [24, 0], [99, 0]], fc = l => { let i = 1; while (FC[i][0] < l) i++; const [a, b] = FC[i - 1], [c, d] = FC[i]; return b + (d - b) * (l - a) / (c - a); };
+  function zukunft(F, left, L, x) {
+    const R = F.mean - F.T, at = l => { const q = l / left, c = l <= 0 ? 0 : fc(l) * Math.min(1, (left - l) / 3), rest = Math.max(0, R * q + c), sd = F.sd * Math.sqrt(1 - q), s2 = F.sd * Math.sqrt(q), m = F.T + R - rest; return { l, m, lo: Math.max(F.T, m - 1.2816 * sd), hi: m + 1.2816 * sd, sd, ov: Math.ceil(x - rest + 1.2816 * s2), un: Math.floor(x - rest - 1.2816 * s2) }; };
+    const way = []; for (let i = 0; i <= 12; i++) way.push(at(left * (1 - i / 12)));
+    const P = (L.per === 2 ? [20, 10, 5, 2] : [2 * L.len, L.len, 5, 2]).filter(l => l <= left * .72).slice(0, 2).map(l => { const z = at(l); return { ...z, po: 1 - Engine.cdf((z.ov - .5 - z.m) / z.sd), pu: z.un < F.T ? 0 : Engine.cdf((z.un + .5 - z.m) / z.sd) }; });
+    return { way, plan: P };
+  }
+
   // Aufgabe: n Name, v Wert als Text, d Punkte-Wirkung, z zählt in der Rechnung
   const A = (n, v, d = null) => ({ n, v: v ?? null, d: d != null && isFinite(d) ? d : null }), off = n => ({ n, v: null, d: null });
   // C: {e, c, h, book, bh (Verlauf der Anbieter), echt, cal, sum, sp (spieler.json), lern, H, x (wichtigste Tipico-Zahl), tips}
@@ -85,5 +95,5 @@
     const big = [['leviathan', leviathan], ['hydra', hyd], ['omega', omega]].map(([id, s]) => ({ id, name: INFO[id][0], rolle: INFO[id][1], job: INFO[id][2], ...s, vote: id === 'omega' ? ruf : best && s.est != null ? Math.abs(s.est - xb) < Math.max(1, F.sd * .12) ? 0 : s.est > xb ? 1 : -1 : 0 }));
     return { H, five, big, F, s90: sicher(F, { k: z.k * k }, cap, .9), list: LST, best, ruf, warum, satz, dafuer, dagegen, von: V.length, z };
   }
-  root.Systeme = { INFO, werte, urteil, mix, gelernt, wahr, grp, deckel, sicher };
+  root.Systeme = { INFO, werte, urteil, mix, gelernt, wahr, grp, deckel, sicher, zukunft };
 })(typeof window === 'undefined' ? module.exports : window);
