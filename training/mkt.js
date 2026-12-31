@@ -1,0 +1,3 @@
+const fs=require('fs'),R='/home/user/technically-prediction/',{Systems}=require(R+'systems.js'),{Model:M}=require(R+'model.js');const Q=JSON.parse(fs.readFileSync(__dirname+'/mk42.json'));
+fs.writeFileSync(__dirname+'/mk.json',JSON.stringify(Q.map(r=>{const b=r.b.map(Math.log),d=k=>[0,1].map(i=>Systems.clamp(b[i]+Systems.score(k<2?r.F[i][k]:r.s4[i],M.sys[k===2?3:k]),-2,1.6)-b[i]),d1=d(0),d2=d(1),d4=d(2),L=r.big.map(Math.log),N=M.stackNoMarket,d3=[0,1].map(i=>(L[i]-b[i]-N.b-N.w[0]*d1[i]-N.w[1]*d2[i])/N.w[2]);
+return{l:r.l,id:r.id,t:r.t,y:r.y,b,d:[d1,d2,d3,d4],big:L,sml:r.small.map(Math.log),mk:r.mk.map(Math.log),o:r.o,app:[0,1].map(i=>b[i]+M.stack.b+[d1,d2,d3,d4].reduce((a,x,k)=>a+M.stack.w[k]*x[i],0))}})))

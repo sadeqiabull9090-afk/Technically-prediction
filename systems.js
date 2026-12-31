@@ -45,7 +45,7 @@
   }
   // Verhältnis erzielt/zugelassen zum Liga-Schnitt über eine Auswahl von Spielen
   function rate(c, id, key, sel, k) {
-    const av = c.avg[key]; if (av[2] < 30) return [0, 0]; let f = 0, ef = 0, g = 0, eg = 0;
+    const av = c.avg[key]; if (av[2] < 30 || !(av[0] + av[1])) return [0, 0]; let f = 0, ef = 0, g = 0, eg = 0;
     for (const m of sel) { const v = c.get[key](m); if (!v) continue; const s = m.h === id ? 0 : 1; f += v[s]; ef += av[s]; g += v[1 - s]; eg += av[1 - s]; }
     const q = k * (av[0] + av[1]) / 2; return [lr(f, ef, q), lr(g, eg, q)];
   }

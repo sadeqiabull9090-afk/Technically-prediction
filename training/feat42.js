@@ -1,0 +1,5 @@
+const fs=require('fs'),R='/home/user/technically-prediction/',{Data}=require(R+'data.js'),{Systems}=require(R+'systems.js'),{Model}=require(R+'model.js'),D=__dirname+'/esp/';
+for(const l of process.argv.slice(2)){const ev=[2024,2025,2026].flatMap(y=>JSON.parse(fs.readFileSync(D+l+'_'+y+'.json'))),seen={};const h=Data.history(ev.filter(e=>!seen[e.id]&&(seen[e.id]=1))),M=h.matches.sort((a,b)=>a.t-b.t),out=[],T0=Date.parse('2025-01-15');
+for(const m of M){if(m.t<T0)continue;const x=Systems.context(M,m.h,m.a,m.t),n=[x.G[m.h].length,x.G[m.a].length];if(Math.min(...n)<6)continue;const p=Systems.predict(Model,x,[],{},null),Q=Model.small,B=[x.H,x.A],s=[0,1].map(i=>Math.exp(Math.log(B[i])+Q.all.b+Q.g*(Systems.score({...p.F[i][0],...p.F[i][1]},Q.all)-Q.all.b)));
+out.push({l,id:m.id,t:m.t,y:[m.hg,m.ag],n,b:B,big:[p.lh,p.la],small:s,F:p.F.map(f=>[f[0],f[1]]),g:m.g,r:m.r,sh:x.M.filter(q=>q.s).length})}
+fs.writeFileSync(__dirname+'/f42/'+l+'.json',JSON.stringify(out));process.stdout.write(l+' '+out.length+'  ')}

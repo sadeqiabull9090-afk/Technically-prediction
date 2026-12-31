@@ -155,13 +155,17 @@
     return r.some(x => x.status === 'fulfilled');
   }
   const market = o => o ? { close: Engine.fromOdds(o, o.total || 2.7), open: o.open ? Engine.fromOdds(o.open, o.total || 2.7) : null } : null;
+  const BIG = new Set(['700','740','720','730','710']); // die 5 großen Ligen, aus denen das Hauptsystem gelernt hat
   function compute(e, h) {
     let c = cache[e.id];
     if (live(e) && c) e.odds = c.odds; // Quote vom Anpfiff festhalten
     const D = e.demo ? demo.raw.digests : recent(e, h).map(m => digests[m.id]).filter(Boolean), X = e.demo ? demo.raw.xi : { [e.home.id]: Data.starters(sums[e.id], e.home.id), [e.away.id]: Data.starters(sums[e.id], e.away.id) };
     const ck = [h.matches.length, D.length, !!X[e.home.id], !!X[e.away.id], JSON.stringify(e.odds)].join('|');
     if (!c || c.ck !== ck) {
-      const x = c && c.n === h.matches.length ? c.ctx : Systems.context(h.matches, e.home.id, e.away.id, e.t), p = Systems.predict(Model, x, D, X, market(e.odds));
+      const x = c && c.n === h.matches.length ? c.ctx : Systems.context(h.matches, e.home.id, e.away.id, e.t), mk = market(e.odds), p = Systems.predict(Model, x, D, X, mk);
+      if (mk && !e.af && !e.demo && !BIG.has(e.lid)) { // andere Ligen: im Test an 4.286 Spielen waren die Quoten allein genauer als die Mischung
+        const l = mk.close.map(Math.log), c0 = (l[0] + l[1]) / 2; [p.lh, p.la] = l.map(v => Math.exp(c0 + 1.05 * (v - c0)));
+      }
       if (e.af) { // kleine Liga: eigene Gewichte, gelernt aus den Ergebnissen kleiner Ligen
         const Q = Model.small, B = [x.H, x.A], z = [0, 1].map(k => [0, 1].map(i => Math.log(B[i]) + Systems.score(p.F[i][k], Q.sys[k])));
         [p.lh, p.la] = [0, 1].map(i => Math.exp(Math.log(B[i]) + Q.all.b + Q.g * (Systems.score({ ...p.F[i][0], ...p.F[i][1] }, Q.all) - Q.all.b))); p.sys = [z[0].map(Math.exp), z[1].map(Math.exp), null, null]; p.count = Object.keys(Q.sys[0].w).length * 2 + Object.keys(Q.sys[1].w).length * 2;

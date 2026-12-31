@@ -1,0 +1,5 @@
+const fs=require('fs'),ex=require('util').promisify(require('child_process').execFile);let O={};try{O=JSON.parse(fs.readFileSync('odds42.json'))}catch{}
+let J=fs.readdirSync('f42').flatMap(f=>JSON.parse(fs.readFileSync('f42/'+f)).filter(x=>x.t>=Date.parse('2026-08-01')).map(x=>x.id)).filter(id=>!(id in O));J=J.map(x=>[(+x*7919)%10007,x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).slice(0,4500);console.log('offen',J.length);let i=0,bad=0;
+const sv=()=>fs.writeFileSync('odds42.json',JSON.stringify(O));
+const w=async()=>{while(i<J.length&&bad<30){const id=J[i++];try{const{stdout}=await ex('curl',['-s','-m','25','--compressed','https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary?event='+id],{maxBuffer:1e9});const j=JSON.parse(stdout);if(!j.header)throw 0;O[id]=(j.pickcenter||j.odds||[]).filter(Boolean).slice(0,1).map(({provider,links,...r})=>r)[0]||null;if(i%200===0)sv()}catch{bad++}}};
+Promise.all(Array.from({length:6},w)).then(()=>{sv();console.log('fertig',Object.keys(O).length,'mit Quote',Object.values(O).filter(Boolean).length,'Fehler',bad)});
