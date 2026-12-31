@@ -4,9 +4,10 @@
   function rng(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   // Anteil von heute, der im Rest weitergeht (gemessen an NBA-Spielen), und Streuung zwischen Spielen
   const SET = { tempo: .35, wurf: .1, punkte: .22, gt: .015, ge: .015, reg: .995, college: 1.075, spaet: .045 };
+  const NBA = { tempo: .235, wurf: .115, punkte: .22, gt: .017, ge: .015, reg: .998 }; // 961 Versuche, geprüft an der laufenden Saison
   // pre: Engine.predict, s: {left, ot, h, a, c, inq}, n: Durchläufe
   function sim(pre, s, n = 10000, o = {}) {
-    const S = { ...SET, ...o }, L = pre.L, full = L.per * L.len, k = pre.k, c = s.c, left = Math.max(0, s.left), done = clamp(1 - left / full, 0, 1), world = !/^(nba|wnba|nba-development|nbl)$|college/.test(pre.lg), v0 = world ? pre.t / 1.06 : k.v * pre.t / (pre.avg || pre.t) * .5 + k.v * .5;
+    const S = { ...SET, ...(pre.lg === 'nba' ? NBA : null), ...o }, L = pre.L, full = L.per * L.len, k = pre.k, c = s.c, left = Math.max(0, s.left), done = clamp(1 - left / full, 0, 1), world = !/^(nba|wnba|nba-development|nbl)$|college/.test(pre.lg), v0 = world ? pre.t / 1.06 : k.v * pre.t / (pre.avg || pre.t) * .5 + k.v * .5;
     let e0 = pre.t * S.reg * (/college/.test(pre.lg) ? 1 + (S.college - 1) * Math.min(1, done / .2) : 1) / v0, tm = 1, em = 1; const T = s.h + s.a; // Tempo und Wurf heute gegen erwartet
     if (!s.ot && done > .03) { if (c && c.v > 8) { tm = 1 + S.tempo * done / (done + .15) * (c.v / (v0 * done) - 1); em = 1 + S.wurf * done / (done + .15) * (c.T / c.v / e0 - 1); } else tm = 1 + S.punkte * done / (done + .15) * (T / (pre.t * done) - 1); }
     tm = clamp(tm, .7, 1.35); em = clamp(em, .85, 1.15);

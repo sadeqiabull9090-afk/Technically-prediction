@@ -81,13 +81,15 @@
       f * (pre.line ? pre.own - pre.line : 0), f * pre.mv, u * f * Math.min(30, Math.abs(pre.m))];
   }
   const tie = (m, s) => clamp(cdf((.5 - m) / s) - cdf((-.5 - m) / s), 0, 1);
+  // NBA: fünf Gewichtssätze für verschiedene Restzeiten, weich gemischt
+  function zeit(pre, X, f) { const Z = pre.lg === 'nba' && PW().nbaZ; if (!Z || !(f > 0)) return null; let a = 0, k = 0; Z.v.forEach((v, j) => { const w = Math.exp(-(((Math.log(f + .01) - Math.log(Z.x[j] + .01)) / Z.k) ** 2)); a += w * (v.b * f * pre.t + X.reduce((p, x, i) => p + x * v.w[i], 0) + v.f * f + v.c); k += w; }); return Math.max(0, a / k); }
   // s: {left: Restminuten regulär (in der Verlängerung: deren Rest), ot, h, a, c: Zählwerte aus Data.flow, inq: Restminuten im Viertel, line, lw, like}
   function live(pre, s) {
     const L = pre.L, full = L.per * L.len, T = s.h + s.a, W = PW()[grp(pre.lg)]?.live || { b: 1, w: LIVE.map(() => 0), u: LIVE.map(() => 0) }, f = s.ot ? 0 : clamp(s.left / full, 0, 1), d = s.h - s.a, otp = pre.avg * 5 / full * 1.02;
     let mu, sd, q, X = null, sh = 0;
     if (s.ot) { mu = pre.avg * s.left / full * 1.05 + (s.left < 2 && Math.abs(d) < 8 ? 1 : 0); sd = Math.sqrt(pre.st ** 2 * s.left / full + (s.left > 0 ? 3 : .01)); q = tie(d, s.left > 0 ? 12 * Math.sqrt(s.left / full) + .8 : .1); }
     else {
-      X = feats(pre, s); sh = ((PW().sh || {})[pre.lg] || 0) * f; mu = Math.max(0, W.b * f * pre.t + sh + X.reduce((p, x, i) => p + x * W.w[i], 0)); sd = spread(pre, s.left, d, f);
+      X = feats(pre, s); sh = ((PW().sh || {})[pre.lg] || 0) * f; mu = zeit(pre, X, f) ?? Math.max(0, W.b * f * pre.t + sh + X.reduce((p, x, i) => p + x * W.w[i], 0)); sd = spread(pre, s.left, d, f);
       q = f > 0 ? tie(d + pre.m * f, 12.5 * Math.sqrt(f) + .8) : d === 0 ? 1 : 0;
     }
     let own = T + mu, m = own; const B = s.line; if (B && !s.ot && f > 0) m = (s.lw ?? .3) * (B - q * otp) + (1 - (s.lw ?? .3)) * own; // lw = Gewicht nach Alter der Live-Linie
@@ -137,5 +139,5 @@
     const Z = rows.map(r => ({ x: r.x, z: inv(clamp((1 / r.ov) / (1 / r.ov + 1 / r.un), .03, .97)) })); if (!Z.length) return null; const mid = Z.slice().sort((a, b) => Math.abs(a.z) - Math.abs(b.z))[0]; let sd = null;
     if (Z.length >= 3) { const mx = Z.reduce((s, a) => s + a.x, 0) / Z.length, mz = Z.reduce((s, a) => s + a.z, 0) / Z.length, b = Z.reduce((s, a) => s + (a.x - mx) * (a.z - mz), 0) / Z.reduce((s, a) => s + (a.x - mx) ** 2, 0); if (b < 0) sd = -1 / b; return { m: sd ? mx + mz * sd : mid.x, sd }; } return { m: mid.x + mid.z * 10, sd };
   }
-  root.Engine = { setW: w => { WW = w; }, predict, live, before, feats, rounds, part, implied, over, lines, cdf, inv, fairLine, tie, PRE, LIVE, MARK, BIG, LG, KK };
+  root.Engine = { setW: w => { WW = w; }, predict, live, before, feats, zeit, rounds, part, implied, over, lines, cdf, inv, fairLine, tie, PRE, LIVE, MARK, BIG, LG, KK };
 })(typeof window === 'undefined' ? module.exports : window);
