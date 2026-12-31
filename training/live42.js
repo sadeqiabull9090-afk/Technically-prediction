@@ -1,0 +1,6 @@
+const fs=require('fs'),R='/home/user/technically-prediction/',{Sim}=require(R+'sim.js'),{Model}=require(R+'model.js'),M=Model.sim;
+const mk={};for(const r of JSON.parse(fs.readFileSync(__dirname+'/mk42.json')))mk[r.id]=r.mk;const w=+process.argv[2],out=[];let i=0;
+for(const f of fs.readdirSync(__dirname+'/f42'))for(const r of JSON.parse(fs.readFileSync(__dirname+'/f42/'+f))){if(!r.g||r.g.length!==r.y[0]+r.y[1]||(r.r&&r.r[0]+r.r[1])||r.t<Date.parse('2026-01-01'))continue;if(i++%4!==w)continue;let P=r.big;if(mk[r.id]){const l=mk[r.id].map(Math.log),c=(l[0]+l[1])/2;P=l.map(v=>Math.exp(c+1.05*(v-c)))}
+for(const m of[15,30,45,60,70,80]){const sc=[0,1].map(k=>r.g.filter(x=>x[0]<=m&&x[1]===k).length),x=Sim.run(Sim.table(M,{m,sc,lam:P,red:[0,0]}),[0,0]),G=Sim.grid(x,sc);let h=0,d=0,a=0,mean=0,v=0;for(const c of G){c.h>c.a?h+=c.p:c.h<c.a?a+=c.p:d+=c.p;mean+=c.p*(c.h+c.a-sc[0]-sc[1])}
+const L=Sim.safe(G,sc,.6);out.push({l:r.l,t:r.t,q:+!!mk[r.id],m,sc,y:r.y,p:[h,d,a],nx:x.next,mean,nn:(r.g.filter(x=>x[0]>m).sort((a,b)=>a[0]-b[0])[0]||[0,2])[1],T:L.map(s=>[s.g,s.p,+({home:r.y[0]>r.y[1],away:r.y[0]<r.y[1],hs:r.y[0]>0,as:r.y[1]>0,over:r.y[0]+r.y[1]>s.x,under:r.y[0]+r.y[1]<=s.x})[s.k]])})}}
+fs.writeFileSync(__dirname+'/lv'+w+'.json',JSON.stringify(out));console.log(w,out.length)
