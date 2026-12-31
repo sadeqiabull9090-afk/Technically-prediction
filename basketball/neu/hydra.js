@@ -34,5 +34,12 @@
   }
   // Anteil der Durchläufe über x
   function over(r, x, a = r.tot) { let lo = 0, hi = a.length; while (lo < hi) { const m = lo + hi >> 1; a[m] > x ? hi = m : lo = m + 1; } return 1 - lo / a.length; }
-  root.Hydra = { sim, over, SET };
-})(typeof window === 'undefined' ? module.exports : window);
+  // Viele Pakete zu einem Ergebnis: nur zählen, wie oft jede Endsumme vorkam
+  function pack(r) { const cnt = a => { const h = {}; for (let i = 0; i < a.length; i++) h[a[i]] = (h[a[i]] || 0) + 1; return h; }; return { ...r, tot: null, per: { mean: r.per.mean, all: null }, zahl: cnt(r.tot) }; }
+  function merge(L) {
+    const n = L.reduce((a, r) => a + r.n, 0), av = f => L.reduce((a, r) => a + f(r) * r.n, 0) / n, h = {}; for (const r of L) for (const k in r.zahl) h[k] = (h[k] || 0) + r.zahl[k]; const K = Object.keys(h).map(Number).sort((a, b) => a - b), q = p => { let c = 0; for (const k of K) { c += h[k]; if (c > p * n) return k; } return K[K.length - 1]; }, mean = av(r => r.mean); let v = 0; for (const k of K) v += h[k] * (k - mean) ** 2;
+    return { ...L[0], n, mean, sd: Math.sqrt(v / n), zahl: h, tot: null, per: { mean: av(r => r.per.mean) }, ot: av(r => r.ot), plays: av(r => r.plays), foul: av(r => r.foul), home: av(r => r.home), min: K[0], max: K[K.length - 1], lo: q(.02), hi: q(.98), q1: q(.25), q3: q(.75) };
+  }
+  const chance = (r, x) => { if (!r.zahl) return over(r, x); let c = 0; for (const k in r.zahl) if (+k > x) c += r.zahl[k]; return c / r.n; };
+  root.Hydra = { sim, over: chance, pack, merge, SET };
+})(typeof window !== 'undefined' ? window : typeof importScripts === 'function' ? self : module.exports);

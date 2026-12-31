@@ -1,1 +1,1 @@
-{"id": "./", "name": "Korb Radar", "short_name": "Korb Radar", "lang": "de", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#07080b", "theme_color": "#07080b", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]}
+{"id": "./", "name": "Korb Radar", "short_name": "Korb Radar", "lang": "de", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#050a18", "theme_color": "#050a18", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]}
