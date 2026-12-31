@@ -249,6 +249,12 @@
     const P = pool(); if (P.length < 7) return false;
     tops.unshift({ at: Date.now(), L: P.map(e => { const m = verdicts[e.id].best; return { id: e.id, t: e.t, lg: e.league, h: e.home.short, a: e.away.short, tip: m.t, k: m.k, x: m.x, p: +m.p.toFixed(3), m: live(e) ? Math.max(1, Math.round(minuteOf(e))) : 0, sc: live(e) ? e.home.score + ':' + e.away.score : '' }; }).sort((a, b) => a.t - b.t) }); saveBook(); return true;
   }
+  // die stärksten Siegtipps: nächste 30 Stunden und laufende Spiele
+  function winHtml() {
+    const now = Date.now(), L = events.filter(e => { const v = verdicts[e.id], w = v?.tip?.w; return w && w.p >= .65 && w.p < .985 && w.t !== 'Unentschieden' && !e.done && !off(e) && !/friendly/i.test(e.league) && (live(e) ? e.period < 3 && minuteOf(e) <= 80 && now - v.at < 3e5 : e.t > now && e.t < now + 30 * 36e5); }).sort((a, b) => verdicts[b.id].tip.w.p - verdicts[a.id].tip.w.p).slice(0, 10);
+    const row = e => { const w = verdicts[e.id].tip.w, on = live(e); return `<button class="m" data-id="${esc(e.id)}"><time class="${on ? 'lv' : ''}"${on ? ` data-clock="${esc(e.id)}"` : ''}>${on ? esc(clock(e)) : (ymd(new Date(e.t)) > ymd(day()) ? 'Morgen<br>' : '') + esc(time(e.t))}</time><span><span>${esc(e.home.short)}</span><span>${esc(e.away.short)}</span></span><b>${on ? e.home.score + '<br>' + e.away.score : ''}</b><em class="${w.p >= .95 ? 'sure' : ''}">${esc(w.t)}, ${pc(w.p)}</em><em class="nx">${esc(e.league)}</em></button>`; };
+    return `<div class="lg">Wer gewinnt? Die stärksten Siegtipps</div>` + (L.length ? `<div class="list">${L.map(row).join('')}</div>` : `<p class="note">${ready ? 'Gerade ist kein Sieg sicher genug.' : 'Wird gerade ausgewertet …'}</p>`);
+  }
   function topHtml() {
     if (snap) return ''; if (ready && (!tops.length || tops[0].L.some(b => b.x === 0 || /^not/.test(b.k)))) draw7(); // Runden mit Tipparten ablösen, die nicht mehr gewünscht sind
     const T = tops[0], fin = T && T.L.every(b => b.ok !== undefined), cnt = t => [t.L.filter(b => b.ok).length, t.L.filter(b => b.ok !== null).length];
@@ -258,7 +264,7 @@
     const row = b => { const e = find(b.id), on = e && live(e); return `<button class="m" data-id="${e ? esc(b.id) : ''}"><time class="${on ? 'lv' : ''}"${on ? ` data-clock="${esc(b.id)}"` : ''}>${on ? esc(clock(e)) : (b.t > Date.now() && ymd(new Date(b.t)) > ymd(day()) ? 'Morgen<br>' : '') + esc(time(b.t))}</time><span><span>${esc(b.h)}</span><span>${esc(b.a)}</span></span><b>${b.end ? esc(b.end).replace(':', '<br>') : on ? e.home.score + '<br>' + e.away.score : ''}</b>${b.ok === undefined ? '<em>' : mark(b)}${esc(b.tip)}, ${sp(b.p)}</em><em class="nx">${esc(b.lg || '')}${b.m ? `, getippt in der ${b.m}. Minute beim ${esc(b.sc)}` : ''}</em></button>`; };
     const old = tops.slice(1).filter(t => t.L.every(b => b.ok !== undefined));
     return `<section class="top" style="margin-top:14px"><h3>Meine Top 7, getippt ${esc(new Date(T.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))} Uhr</h3><p class="big${fin && ok >= 6 ? ' ok' : fin ? ' no' : ''}">${fin ? `${ok} von ${n} richtig` : `${ok} richtig, ${bad} falsch, ${wait} offen`}</p><p class="say" style="margin-bottom:0">${fin ? '' : `Chance auf mindestens 6 von 7: ${pc(q6)}. Auf alle 7: ${pc(q7)}.`}</p></section><div class="list">${T.L.map(row).join('')}</div>`
-      + `<button class="go" id="new7" style="margin-top:12px">Neue 7 tippen</button>${old.length ? `<p class="note">Frühere Runden: ${old.slice(0, 10).map(t => cnt(t).join('/')).join(', ')}</p>` : ''}<div class="lg">Alle sicheren Tipps</div>`;
+      + `<button class="go" id="new7" style="margin-top:12px">Neue 7 tippen</button>${old.length ? `<p class="note">Frühere Runden: ${old.slice(0, 10).map(t => cnt(t).join('/')).join(', ')}</p>` : ''}${winHtml()}<div class="lg">Alle sicheren Tipps</div>`;
   }
   const mark = b => b.ok === true ? '<em class="sure">✓ ' : b.ok === false ? '<em class="no">✗ ' : '<em class="nx">';
   function bookHtml() {
