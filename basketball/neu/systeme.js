@@ -4,7 +4,7 @@
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), DAY = 864e5, sum = a => a.reduce((x, y) => x + y, 0), avg = a => a.length ? sum(a) / a.length : null, de = (x, d = 1) => x.toFixed(d).replace('.', ','), sg = (x, d = 0) => (x > 0 ? '+' : x < 0 ? '−' : '±') + de(Math.abs(x), d), pct = x => Math.round(x * 100) + ' %';
   const INFO = {
     venomx: ['VENOMX', 'Das Gehirn', 'Führt alle Grundideen zusammen'], raptor: ['RAPTOR', 'Der Live-Jäger', 'Was gerade im Spiel passiert'], medusa: ['MEDUSA', 'Der Spieler-Scout', 'Jeder Spieler einzeln'], skorpion: ['SKORPION', 'Der Quoten-Wächter', 'Was die Wettanbieter machen'], kronos: ['KRONOS', 'Der Kontrolleur', 'Prüft die anderen vier'],
-    leviathan: ['LEVIATHAN', 'Der Verbinder', 'Macht aus 5 Meinungen eine Zahl'], hydra: ['HYDRA', 'Der Simulator', 'Spielt den Rest tausende Male durch'], omega: ['OMEGA', 'Der Richter', 'Trifft die Entscheidung'], top: ['OMNICIDE', 'Die Maschine', 'Lernt jeden Tag dazu']
+    leviathan: ['LEVIATHAN', 'Der Verbinder', 'Macht aus 5 Meinungen eine Zahl'], hydra: ['HYDRA', 'Der Simulator', 'Spielt den Rest tausende Male durch'], omega: ['OMEGA', 'Der Richter', 'Trifft die Entscheidung'], top: ['OOPART', 'Die Maschine aus der falschen Zeit', 'Lernt aus jedem Spiel']
   };
   const grp = lg => /^x-|^fiba/.test(lg) ? 'world' : /college/.test(lg) ? 'college' : 'pro';
   // ---- Gelerntes: je Gruppe und Restzeit Gewicht von HYDRA (w), Verschiebung (b), Streuung (s), Vertrauen in die Prozentzahl (k)
