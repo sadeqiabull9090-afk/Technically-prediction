@@ -7,7 +7,7 @@
   // pre: Engine.predict, s: {left, ot, h, a, c, inq}, n: Durchläufe
   function sim(pre, s, n = 10000, o = {}) {
     const S = { ...SET, ...o }, L = pre.L, full = L.per * L.len, k = pre.k, c = s.c, left = Math.max(0, s.left), done = clamp(1 - left / full, 0, 1), world = !/^(nba|wnba|nba-development|nbl)$|college/.test(pre.lg), v0 = world ? pre.t / 1.06 : k.v * pre.t / (pre.avg || pre.t) * .5 + k.v * .5;
-    let e0 = pre.t * S.reg * (/college/.test(pre.lg) ? S.college : 1) / v0, tm = 1, em = 1; const T = s.h + s.a; // Tempo und Wurf heute gegen erwartet
+    let e0 = pre.t * S.reg * (/college/.test(pre.lg) ? 1 + (S.college - 1) * Math.min(1, done / .2) : 1) / v0, tm = 1, em = 1; const T = s.h + s.a; // Tempo und Wurf heute gegen erwartet
     if (!s.ot && done > .03) { if (c && c.v > 8) { tm = 1 + S.tempo * done / (done + .15) * (c.v / (v0 * done) - 1); em = 1 + S.wurf * done / (done + .15) * (c.T / c.v / e0 - 1); } else tm = 1 + S.punkte * done / (done + .15) * (T / (pre.t * done) - 1); }
     tm = clamp(tm, .7, 1.35); em = clamp(em, .85, 1.15);
     const pf = clamp(.44 * k.fta / k.v, .05, .2), s3 = clamp(k.a3 / k.fga, .2, .55), p3 = clamp(k.m3 / k.a3, .25, .42), p2 = clamp((k.fgm - k.m3) / (k.fga - k.a3), .35, .65), ft = clamp(k.ftm / k.fta, .6, .85), raw = pf * 2 * ft + (1 - pf) * (s3 * 3 * p3 + (1 - s3) * 2 * p2), g = e0 * em / raw, sec = full * 60 / (v0 * tm), edge = clamp(pre.m / (pre.t || 1), -.12, .12);
