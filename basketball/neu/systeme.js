@@ -8,13 +8,13 @@
   };
   const grp = lg => /^x-|^fiba/.test(lg) ? 'world' : /college/.test(lg) ? 'college' : 'pro';
   // ---- Gelerntes: je Gruppe und Restzeit Gewicht von HYDRA (w), Verschiebung (b), Streuung (s), Vertrauen in die Prozentzahl (k)
-  const STD = left => ({ w: left <= 7 ? .5 : .25, b: 0, s: 1, k: 1, n: 0 });
+  const STD = left => ({ w: left <= 7 ? .5 : .25, c: [0, 0, 0], b: 0, s: 1, k: 1, n: 0 });
   function gelernt(lern, lg, left) {
     const Z = lern?.g?.[grp(lg)], d = STD(left); if (!Z) return grp(lg) === 'world' ? { ...d, w: .25 } : d; const K = Object.keys(Z).map(Number).sort((a, b) => a - b); if (!K.length) return d; if (left <= K[0]) return Z[K[0]]; if (left >= K[K.length - 1]) return Z[K[K.length - 1]];
-    let i = 1; while (K[i] < left) i++; const q = (left - K[i - 1]) / (K[i] - K[i - 1]), a = Z[K[i - 1]], b = Z[K[i]], m = n => a[n] * (1 - q) + b[n] * q; return { w: m('w'), b: m('b'), s: m('s'), k: m('k'), n: Math.min(a.n, b.n) };
+    let i = 1; while (K[i] < left) i++; const q = (left - K[i - 1]) / (K[i] - K[i - 1]), a = Z[K[i - 1]], b = Z[K[i]], m = n => a[n] * (1 - q) + b[n] * q; return { w: m('w'), c: a.c && b.c ? a.c.map((x, i) => x * (1 - q) + b.c[i] * q) : null, b: m('b'), s: m('s'), k: m('k'), n: Math.min(a.n, b.n) };
   }
   // LEVIATHAN: eine Verteilung aus Rechnung und Simulation, danach die Live-Linie mit ihrem Gewicht
-  function mix(r, H, left, z, lw = 0) { const own = (1 - z.w) * r.own + z.w * H.mean + z.b, dl = (own - r.own) * (1 - lw); return { ...r, m: Math.max(r.T, r.m + dl), mean: Math.max(r.T, r.mean + dl), sd: Math.max(.05, r.sd * z.s), eigen: own }; }
+  function mix(r, H, left, z, lw = 0, E = []) { const own = r.own + z.w * (H.mean - r.own) + (z.c ? z.c.reduce((a, c, i) => a + (E[i] != null ? c * (E[i] - r.own) : 0), 0) : 0) + z.b, dl = (own - r.own) * (1 - lw); return { ...r, m: Math.max(r.T, r.m + dl), mean: Math.max(r.T, r.mean + dl), sd: Math.max(.05, r.sd * z.s), eigen: own }; }
   // Prozentzahl nach Erfahrung gedämpft
   const wahr = (p, z) => clamp(.5 + (p - .5) * z.k, .02, .98);
 
@@ -67,7 +67,7 @@
   // ---- die drei Großen und die Maschine
   // zahlen: [{x, o}] = Zahlen, die es bei Tipico etwa gibt
   function urteil(C, zahlen) {
-    const { c, H } = C, W = werte(C), r = c.r, left = c.left, z = W.z, F = mix(r, H, left, z, c.line && !c.ot ? c.line.w : 0), k = z.n ? 1 : left < .8 ? .78 : left < 1.5 ? .92 : 1, LST = zahlen.filter(y => y.x > r.T).map(y => { const p = Engine.over(F, y.x), up = p >= .5, w = wahr(.5 + (Math.max(p, 1 - p) - .5) * k, z), hp = root.Hydra.over(H, y.x); return { x: y.x, up, p: Math.min(.97, w), h: up ? hp : 1 - hp, o: up ? y.ov : y.un, ov: y.ov, un: y.un, real: y.real }; }), best = LST.reduce((a, b) => !a || b.p > a.p ? b : a, null);
+    const { c, H } = C, W = werte(C), r = c.r, left = c.left, z = W.z, full = c.pre.L.per * c.pre.L.len, F = mix(r, H, left, z, c.line && !c.ot ? c.line.w : 0, c.now && !c.ot ? [W.raptor.est, c.pre.line ? r.T + left / full * c.pre.line : null, W.kronos.est] : []), k = z.n ? 1 : left < .8 ? .78 : left < 1.5 ? .92 : 1, LST = zahlen.filter(y => y.x > r.T).map(y => { const p = Engine.over(F, y.x), up = p >= .5, w = wahr(.5 + (Math.max(p, 1 - p) - .5) * k, z), hp = root.Hydra.over(H, y.x); return { x: y.x, up, p: Math.min(.97, w), h: up ? hp : 1 - hp, o: up ? y.ov : y.un, ov: y.ov, un: y.un, real: y.real }; }), best = LST.reduce((a, b) => !a || b.p > a.p ? b : a, null);
     const five = ['venomx', 'raptor', 'medusa', 'skorpion', 'kronos'].map(id => { const s = W[id], mid = best ? best.x : Math.floor(F.m) + .5, d = s.est == null ? null : s.est - mid, vote = d == null ? 0 : Math.abs(d) < Math.max(1, F.sd * .12) ? 0 : d > 0 ? 1 : -1; return { id, name: INFO[id][0], rolle: INFO[id][1], job: INFO[id][2], ...s, vote, aktiv: s.tasks.filter(t => t.v != null).length }; }), V = five.filter(s => s.est != null), dafuer = best ? V.filter(s => s.vote === (best.up ? 1 : -1)).length : 0, dagegen = best ? V.filter(s => s.vote === (best.up ? -1 : 1)).length : 0, einig = best ? best.h >= .5 : false;
     const alt = C.age != null && C.age > 12e4, warum = !best ? 'Es gibt keine passende Zahl mehr.' : alt ? 'Die Daten sind gerade zu alt.' : best.p < (C.vor && C.vor === (best.up ? 1 : -1) ? .61 : .64) ? 'Die Chance ist noch zu klein.' : !einig ? 'Rechnung und Simulation sagen etwas anderes.' : dagegen > dafuer + 1 ? 'Zu viele Systeme sind dagegen.' : W.streit != null && W.streit > F.sd * 2.6 ? 'Die Systeme streiten zu stark.' : null, ruf = warum ? 0 : best.up ? 1 : -1;
     five[3].tasks[5] = A('Mindestquote', best && c.now ? `Ab ${de(Math.ceil(100 / best.p) / 100, 2)} für ${best.up ? 'ÜBER' : 'UNTER'} ${de(best.x)}` : null);
