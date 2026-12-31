@@ -18,6 +18,11 @@
   // Prozentzahl nach Erfahrung gedämpft
   const wahr = (p, z) => clamp(.5 + (p - .5) * z.k, .02, .98);
 
+  // Letzte 40 Sekunden bei 4 bis 14 Punkten Abstand: ob noch gefoult wird, ist Zufall. In 1.813 NBA-Spielen war die App dort zu sicher, darum gedeckelt.
+  const deckel = (left, d) => left <= .7 && d >= 4 && d <= 14 ? .75 : .97;
+  // Die Zahl, die am nächsten an der Mitte liegt und die gewünschte Sicherheit hat (nach Erfahrung gedämpft)
+  function sicher(F, z, cap, need) { if (cap < need) return null; const mid = Math.floor(F.m) + .5; for (let d = 0; d < 90; d++) { let b = null; for (const up of [true, false]) { const x = mid + (up ? -d : d); if (x < F.T) continue; const y = Engine.over(F, x), w = wahr(up ? y : 1 - y, z); if (w >= need && (!b || w > b.p)) b = { x, up, p: Math.min(.97, w) }; } if (b) return b; } return null; }
+
   // Aufgabe: n Name, v Wert als Text, d Punkte-Wirkung, z zählt in der Rechnung
   const A = (n, v, d = null) => ({ n, v: v ?? null, d: d != null && isFinite(d) ? d : null }), off = n => ({ n, v: null, d: null });
   // C: {e, c, h, book, bh (Verlauf der Anbieter), echt, cal, sum, sp (spieler.json), lern, H, x (wichtigste Tipico-Zahl), tips}
@@ -67,7 +72,7 @@
   // ---- die drei Großen und die Maschine
   // zahlen: [{x, o}] = Zahlen, die es bei Tipico etwa gibt
   function urteil(C, zahlen) {
-    const { c, H } = C, W = werte(C), r = c.r, left = c.left, z = c.now ? W.z : { w: 0, c: null, b: 0, s: 1, k: 1, n: 1 }, full = c.pre.L.per * c.pre.L.len, F = mix(r, H, left, z, c.line && !c.ot ? c.line.w : 0, c.now && !c.ot ? [W.raptor.est, c.pre.line ? r.T + left / full * c.pre.line : null, W.kronos.est] : []), k = z.n ? 1 : left < .8 ? .78 : left < 1.5 ? .92 : 1, LST = zahlen.filter(y => y.x > r.T).map(y => { const p = Engine.over(F, y.x), up = p >= .5, w = wahr(.5 + (Math.max(p, 1 - p) - .5) * k, z), hp = root.Hydra.over(H, y.x); return { x: y.x, up, p: Math.min(.97, w), h: up ? hp : 1 - hp, o: up ? y.ov : y.un, ov: y.ov, un: y.un, real: y.real }; }), best = LST.reduce((a, b) => !a || b.p > a.p ? b : a, null);
+    const { c, H } = C, W = werte(C), r = c.r, left = c.left, z = c.now ? W.z : { w: 0, c: null, b: 0, s: 1, k: 1, n: 1 }, full = c.pre.L.per * c.pre.L.len, F = mix(r, H, left, z, c.line && !c.ot ? c.line.w : 0, c.now && !c.ot ? [W.raptor.est, c.pre.line ? r.T + left / full * c.pre.line : null, W.kronos.est] : []), k = z.n ? 1 : left < .8 ? .78 : left < 1.5 ? .92 : 1, cap = c.now && !c.ot ? deckel(left, Math.abs(C.e.home.score - C.e.away.score)) : .97, LST = zahlen.filter(y => y.x > r.T).map(y => { const p = Engine.over(F, y.x), up = p >= .5, w = wahr(.5 + (Math.max(p, 1 - p) - .5) * k, z), hp = root.Hydra.over(H, y.x); return { x: y.x, up, p: Math.min(cap, w), h: up ? hp : 1 - hp, o: up ? y.ov : y.un, ov: y.ov, un: y.un, real: y.real }; }), best = LST.reduce((a, b) => !a || b.p > a.p ? b : a, null);
     const five = ['venomx', 'raptor', 'medusa', 'skorpion', 'kronos'].map(id => { const s = W[id], mid = best ? best.x : Math.floor(F.m) + .5, d = s.est == null ? null : s.est - mid, vote = d == null ? 0 : Math.abs(d) < Math.max(1, F.sd * .12) ? 0 : d > 0 ? 1 : -1; return { id, name: INFO[id][0], rolle: INFO[id][1], job: INFO[id][2], ...s, vote, aktiv: s.tasks.filter(t => t.v != null).length }; }), V = five.filter(s => s.est != null), dafuer = best ? V.filter(s => s.vote === (best.up ? 1 : -1)).length : 0, dagegen = best ? V.filter(s => s.vote === (best.up ? -1 : 1)).length : 0, einig = best ? best.h >= .5 : false;
     const alt = C.age != null && C.age > 12e4, warum = !best ? 'Es gibt keine passende Zahl mehr.' : alt ? 'Die Daten sind gerade zu alt.' : best.p < (C.vor && C.vor === (best.up ? 1 : -1) ? .61 : .64) ? 'Die Chance ist noch zu klein.' : !einig ? 'Rechnung und Simulation sagen etwas anderes.' : dagegen > dafuer + 1 ? 'Zu viele Systeme sind dagegen.' : W.streit != null && W.streit > F.sd * 2.6 ? 'Die Systeme streiten zu stark.' : null, ruf = warum ? 0 : best.up ? 1 : -1;
     five[3].tasks[5] = A('Mindestquote', best && c.now ? `Ab ${de(Math.ceil(100 / best.p) / 100, 2)} für ${best.up ? 'ÜBER' : 'UNTER'} ${de(best.x)}` : null);
@@ -78,7 +83,7 @@
     const omega = { est: null, ruf, tasks: [D('Entscheidung', ruf ? ruf > 0 ? 'ÜBER' : 'UNTER' : 'WARTEN'), D('Beste Zahl bei Tipico', best ? de(xb) : null), D('Mindestquote', best ? de(Math.ceil(100 / best.p) / 100, 2) : null), D('LEVIATHAN und HYDRA einig?', best ? einig ? 'Ja' : 'Nein' : null), D('Sperre', warum || 'Keine'), D('Bester Moment', left > 6 ? 'Später, in den letzten 6 Minuten' : 'Jetzt'), D('Platz unter allen Spielen', C.platz ? `Nummer ${C.platz[0]} von ${C.platz[1]}` : null), D('Hat sich gedreht?', C.dreh == null ? null : C.dreh ? 'Ja, vorher war es andersrum' : 'Nein, bleibt dabei'), D('Trefferbuch', C.buch?.n ? `${C.buch.ok} von ${C.buch.n} richtig auf diesem Gerät` : null), D('In einem Satz', null)] };
     const satz = !best ? 'Für dieses Spiel gibt es keinen Tipp mehr.' : `Es stehen ${r.T} Punkte und es werden etwa ${de(F.mean, 0)}. ` + (warum ? warum : best.up ? `Für ÜBER ${de(xb)} fehlen noch ${need} Punkte.` : `Für UNTER ${de(xb)} dürfen höchstens noch ${need} fallen.`); omega.tasks[9] = D('In einem Satz', satz);
     const big = [['leviathan', leviathan], ['hydra', hyd], ['omega', omega]].map(([id, s]) => ({ id, name: INFO[id][0], rolle: INFO[id][1], job: INFO[id][2], ...s, vote: id === 'omega' ? ruf : best && s.est != null ? Math.abs(s.est - xb) < Math.max(1, F.sd * .12) ? 0 : s.est > xb ? 1 : -1 : 0 }));
-    return { H, five, big, F, list: LST, best, ruf, warum, satz, dafuer, dagegen, von: V.length, z };
+    return { H, five, big, F, s90: sicher(F, { k: z.k * k }, cap, .9), list: LST, best, ruf, warum, satz, dafuer, dagegen, von: V.length, z };
   }
-  root.Systeme = { INFO, werte, urteil, mix, gelernt, wahr, grp };
+  root.Systeme = { INFO, werte, urteil, mix, gelernt, wahr, grp, deckel, sicher };
 })(typeof window === 'undefined' ? module.exports : window);

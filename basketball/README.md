@@ -11,6 +11,9 @@ Geeicht: NBA Herbst 2015 bis Sommer 2025, WNBA 2017 bis 2025, NCAA Männer 2025/
 
 Ligen aus aller Welt (`world.js`): Live-Stand, Viertel und Über/Unter-Linien von SportScore (kostenlos, ohne Schlüssel; Bedingung: sichtbarer Link "Powered by SportScore", rund 10.000 Abfragen in 24 Stunden). Keine Uhr, die Restzeit wird geschätzt. Grundbestand neu bauen: `training/crawl.py`, dann `node buildworld.js state.json`. Geprüft an 1.407 Spielen, die nie zum Eichen benutzt wurden: 90-%-Tipps vor dem Spiel trafen zu 91 bis 93 %.
 
+## Tipp mit 90 % Chance (ab Version 26)
+Neben dem besten Tipp nahe der Mitte steht live die nächste Zahl mit mindestens 90 % Chance (`Systeme.sicher`). An 1.813 NBA-Spielen je nach Restzeit 88 bis 97 % richtig; Abstand zur Mitte etwa 20 Punkte zur Halbzeit, 12 vor dem 4. Viertel, 7 bei 5 Minuten, 5 bei 1 Minute. `Systeme.deckel`: In den letzten 40 Sekunden bei 4 bis 14 Punkten Abstand zeigt die App höchstens 75 %.
+
 ## Aufbau ab Version 23: 5 → 3 → 1
 Fünf Sammler (VENOMX, RAPTOR, MEDUSA, SKORPION, KRONOS) → LEVIATHAN (verbindet), HYDRA (`hydra.js`, 1 Mio. Durchläufe über `hydra-worker.js`), OMEGA (entscheidet) → OOPART (`lern.json`, gelernte Gewichte). Alles in `systeme.js`, in der App unsichtbar.
 Tägliches Lernen: `node training/taeglich.js 3` holt neue NBA- und College-Spiele, danach `lern.json`, `hist/spieler.json` und `training/*.gz` sichern. `version.json` dabei nicht erhöhen.
