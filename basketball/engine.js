@@ -94,14 +94,14 @@
     m = Math.max(m, T); const base = T + W.b * f * pre.t + sh, xo = q * otp, C = PW()[grp(pre.lg)]?.live?.big, st = x => Math.max(T, x + xo);
     const subs = pre.subs.map(x => x.off ? x : { g: x.g, name: x.name, t: s.ot ? st(own) : st(T + x.t * f), pre: 1 }).concat(X ? LIVE.map(([g, name], i) => !s.c && (i < 19 || i > 19 && i < 23 || i > 27 && i < 33) ? { g, name, off: true } : ({ g, name, t: st(base + X[i] * W.u[i]), x: X[i] })) : [], [B ? { g: 4, name: 'Live-Linie', t: Math.max(T, B) } : { g: 4, name: 'Live-Linie', off: true }]);
     const big = BIG.map((name, g) => ({ name, t: s.ot ? st(own) : g === 2 ? (pre.big[2].off ? null : st(T + f * pre.big[2].t)) : g === 4 ? (B ? Math.max(T, B) : pre.line ? st(T + f * pre.line) : null) : grp(pre.lg) === 'world' && g < 2 && !s.ot ? null : C?.[g] ? st(base + X.reduce((p, x, i) => p + x * (C[g][i] || 0), 0)) : st(base) })).map(x => x.t == null ? { name: x.name, off: true } : x);
-    return { T, f, q, otp, m, sd, d, mean: m + xo, own: own + xo, big, subs };
+    return { T, f, q, otp, m, sd, d, mean: m + xo, own: own + xo, big, subs, base: st(base), bp: s.ot ? st(own) : st(T + pre.avg * f) };
   }
   // Streuung der restlichen Punkte: gemessen je Restzeit, getrennt nach knappem und klarem Spielstand
   function spread(pre, left, d, f) {
     const v = PW()[grp(pre.lg)]?.live?.v; if (!v) return pre.st * Math.sqrt(Math.max(1e-4, .76 * f + .136 * f * f + .03 * Math.min(1, left / 1.5)));
     const g = Math.abs(d) <= 6 ? 0 : Math.abs(d) <= 14 ? 1 : 2, A = v.x; let i = 1; while (i < A.length - 1 && A[i] < f) i++; const w = clamp((f - A[i - 1]) / (A[i] - A[i - 1]), 0, 1); return Math.max(.05, pre.st * (v.y[g][i - 1] * (1 - w) + v.y[g][i] * w));
   }
-  function before(pre) { return { T: 0, f: 1, q: 0, otp: 0, m: pre.t, sd: pre.st, d: 0, mean: pre.t, own: pre.own, big: pre.big, subs: pre.subs.concat(LIVE.map(([g, name]) => ({ g, name, off: true, later: true }))) }; }
+  function before(pre) { return { T: 0, f: 1, q: 0, otp: 0, m: pre.t, sd: pre.st, d: 0, mean: pre.t, own: pre.own, base: pre.avg, bp: pre.avg, big: pre.big, subs: pre.subs.concat(LIVE.map(([g, name]) => ({ g, name, off: true, later: true }))) }; }
   // Form der Verteilung: gemessene Quantile der Abweichung statt reiner Glockenkurve (wichtig für Aussagen über 95 %)
   function tail(z, r) {
     const Q = r.f > 0 || !r.T ? (r.f > .08 ? PW().q?.[0] : PW().q?.[1]) : null; if (!Q) return cdf(z); const { z: X, p: P } = Q, n = X.length; if (z <= X[0]) return P[0] * Math.exp((z - X[0]) * 2.2); if (z >= X[n - 1]) return 1 - (1 - P[n - 1]) * Math.exp((X[n - 1] - z) * 2.2);
