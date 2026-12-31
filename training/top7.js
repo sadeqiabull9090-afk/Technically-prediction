@@ -22,3 +22,7 @@ out('Top 7 vor Anpfiff je Tag',day(pre).map(L=>pick(L)));
 // live: je Tag eine zufällige Minute je Spiel
 for(let k=0;k<1;k++)out('Top 7 live je Tag     ',Array.from({length:20},()=>day(Object.values(liv.reduce((o,x)=>{(o[x.id]||=[]).push(x);return o},{})).map(l=>l[Math.floor(rnd()*l.length)])).map(L=>pick(L))).flat());
 out('7 Haupttipps live zufällig',Array.from({length:3000},()=>{const s={},r=[];let g=0;while(r.length<7&&g++<200){const x=liv[Math.floor(rnd()*liv.length)];if(s[x.id])continue;const t=RULE['jetzt (ab 85, Sieg zuerst)'](x);if(t){s[x.id]=1;r.push(t)}}return r}));
+console.log('--- Haupttipp-Regel der App (ab 88, Sieg ab 93) und Alternativen');
+for(const[a,b]of[[.88,.93],[.85,.9],[.83,.88],[.8,.85]])for(const[q,L]of[['vorher',pre],['live',liv]]){const T=L.map(x=>cand(x).filter(s=>s.p>=(s.g?a:b))[0]).filter(Boolean);console.log(a,b,q.padEnd(7),'Tipp in',(100*T.length/L.length).toFixed(0)+'%','gesagt',(100*T.reduce((c,s)=>c+s.p,0)/T.length).toFixed(1),'richtig',(100*T.filter(s=>s.ok).length/T.length).toFixed(1),['Sieg','verliert nicht','trifft','Tore'].map((t,g)=>{const z=T.filter(s=>s.g===g);return z.length?`${t} ${z.length} (${(100*z.filter(s=>s.ok).length/z.length).toFixed(0)})`:''}).join(' '))}
+for(const d of[1,2])0;
+const D=day(pre).filter(L=>L.length>=25);out('Top 7 vorher, Tage ab 25 Spiele',D.map(L=>pick(L)));
